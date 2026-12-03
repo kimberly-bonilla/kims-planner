@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contrastRatio, passesAA, relativeLuminance } from "./contrast";
+import { blendOver, contrastRatio, passesAA, relativeLuminance } from "./contrast";
 import { palette } from "./theme";
 
 describe("relativeLuminance", () => {
@@ -42,7 +42,25 @@ describe("palette pairings from DES-2", () => {
     expect(passesAA(palette.white, palette.peach, true)).toBe(false);
   });
 
-  it("Cloak of Mystery muted text passes on ivory", () => {
+  it("Cloak of Mystery muted text passes on ivory and white cards", () => {
     expect(passesAA(palette.cloak, palette.ivory)).toBe(true);
+    expect(passesAA(palette.cloak, palette.white)).toBe(true);
+  });
+
+  // The signed-in app background is bg-chablis/40 (AppShell). Muted text there
+  // measured 4.33:1 in CI's axe check, so text placed directly on it uses Plum Wine.
+  it("muted text fails on the app background; Plum Wine passes", () => {
+    const appBackground = blendOver(palette.chablis, palette.ivory, 0.4);
+    expect(appBackground).toBe("#F8ECE8");
+    expect(passesAA(palette.cloak, appBackground)).toBe(false);
+    expect(passesAA(palette.plum, appBackground)).toBe(true);
+  });
+});
+
+describe("blendOver", () => {
+  it("returns the top colour at full opacity and the bottom at zero", () => {
+    expect(blendOver("#754B4D", "#FFFFFF", 1)).toBe("#754B4D");
+    expect(blendOver("#754B4D", "#FFFFFF", 0)).toBe("#FFFFFF");
+    expect(blendOver("#000000", "#FFFFFF", 0.5)).toBe("#808080");
   });
 });

@@ -26,3 +26,25 @@ export function contrastRatio(foreground: string, background: string): number {
 export function passesAA(foreground: string, background: string, largeText = false): boolean {
   return contrastRatio(foreground, background) >= (largeText ? 3 : 4.5);
 }
+
+/**
+ * The solid colour you see when `top` is drawn at `alpha` opacity over `bottom`
+ * (e.g. Tailwind's bg-chablis/40 over an ivory page). Returns uppercase "#RRGGBB".
+ */
+export function blendOver(top: string, bottom: string, alpha: number): string {
+  const rgb = (hex: string) => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+    if (!m?.[1]) throw new Error(`Invalid hex colour: ${hex}`);
+    const n = parseInt(m[1], 16);
+    return [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
+  };
+  const [t, b] = [rgb(top), rgb(bottom)];
+  return (
+    "#" +
+    t
+      .map((c, i) => Math.round(c * alpha + (b[i] ?? 0) * (1 - alpha)))
+      .map((c) => c.toString(16).padStart(2, "0"))
+      .join("")
+      .toUpperCase()
+  );
+}

@@ -16,7 +16,8 @@ export default async function EventSettingsPage({ params }: Params) {
     <div className="mx-auto flex max-w-2xl flex-col gap-6">
       <div className="flex flex-col gap-1">
         <h1 className="font-serif text-3xl text-plum md:text-4xl">Event details</h1>
-        <p className="text-sm text-cloak">You can change any of these at any time.</p>
+        {/* On the pink app background muted text (text-cloak) is only 4.33:1, so use plum here. */}
+        <p className="text-sm text-plum">You can change any of these at any time.</p>
       </div>
       <Card className="bg-ivory p-6 sm:p-8">
         <EventForm
