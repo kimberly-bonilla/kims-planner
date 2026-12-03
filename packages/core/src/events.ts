@@ -49,13 +49,18 @@ export const eventSchema = z
     venue: optionalText(150, "Use 150 characters or fewer."),
     currency: z.enum(CURRENCIES, { error: "Choose a currency." }),
   })
-  // "Other" needs the user's own type name; every other type must not keep one.
-  .transform((e) => ({ ...e, customType: e.type === "other" ? e.customType : null }))
-  .superRefine((e, ctx) => {
-    if (e.type === "other" && !e.customType) {
-      ctx.addIssue({ code: "custom", path: ["customType"], message: "Tell us what kind of event it is." });
-    }
-  });
+  // "Other" needs the user's own type name.
+  // Zod skips object-level checks while any field is invalid, so without
+  // `when` this error only appeared after the user fixed every other field.
+  // `when` runs it whenever `type` and `customType` themselves parsed.
+  .refine((e) => e.type !== "other" || Boolean(e.customType), {
+    path: ["customType"],
+    message: "Tell us what kind of event it is.",
+    when: (payload) =>
+      !payload.issues.some((issue) => issue.path?.[0] === "type" || issue.path?.[0] === "customType"),
+  })
+  // Every type except "Other" must not keep a custom type name.
+  .transform((e) => ({ ...e, customType: e.type === "other" ? e.customType : null }));
 
 export type EventInput = z.output<typeof eventSchema>;
 

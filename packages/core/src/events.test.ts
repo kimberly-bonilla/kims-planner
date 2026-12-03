@@ -31,6 +31,17 @@ describe("eventSchema", () => {
     if (!r.success) expect(firstFieldErrors(r.error).customType).toBe("Tell us what kind of event it is.");
   });
 
+  it("reports the missing custom type together with other errors (one submit shows them all)", () => {
+    const r = eventSchema.safeParse({ ...valid, name: "", eventDate: "", type: "other", customType: "" });
+    expect(r.success).toBe(false);
+    if (r.success) return;
+    expect(firstFieldErrors(r.error)).toMatchObject({
+      name: "Give your event a name.",
+      eventDate: "Choose the event date.",
+      customType: "Tell us what kind of event it is.",
+    });
+  });
+
   it("keeps the custom type for Other", () => {
     expect(eventSchema.parse({ ...valid, type: "other", customType: "Retirement party" }).customType).toBe(
       "Retirement party",
