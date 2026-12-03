@@ -30,7 +30,8 @@ export function AppShell({
       </header>
       <div className="flex flex-1">
         <SideNav items={navItems} />
-        <main id="main" className="flex-1 px-4 pb-24 pt-6 md:px-8 md:pb-10">
+        {/* min-w-0: without it a wide child (e.g. a table) stretches this flex item past the screen. */}
+        <main id="main" className="min-w-0 flex-1 px-4 pb-24 pt-6 md:px-8 md:pb-10">
           {children}
         </main>
       </div>

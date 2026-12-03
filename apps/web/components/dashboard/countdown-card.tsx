@@ -38,7 +38,7 @@ export function CountdownCard({ eventDate, serverToday }: { eventDate: string; s
     <div className="flex flex-col items-center gap-1" data-countdown={c.state}>
       {/* One sentence for screen readers ("142 days to go"), styled as a big number. */}
       <p className="flex flex-col items-center text-plum">
-        <span className="font-serif text-6xl font-medium leading-none tabular-nums md:text-7xl">{number}</span>{" "}
+        <span className="font-serif text-6xl font-medium leading-none tabular-nums lining-nums md:text-7xl">{number}</span>{" "}
         <span className="mt-1 text-sm font-medium uppercase tracking-[0.25em] text-cloak">{rest.join(" ")}</span>
       </p>
       {c.state === "past" && <p className="text-sm text-cloak">We hope it was wonderful.</p>}

@@ -1,4 +1,4 @@
-export type NavIcon = "home" | "event" | "account";
+export type NavIcon = "home" | "guests" | "event" | "account";
 
 export type NavItem = { href: string; label: string; icon: NavIcon; exact?: boolean };
 
@@ -16,6 +16,7 @@ export function buildNavItems(eventId: string | null): NavItem[] {
   const base = `/app/events/${eventId}`;
   return [
     { href: base, label: "Home", icon: "home", exact: true },
+    { href: `${base}/guests`, label: "Guests", icon: "guests" },
     { href: `${base}/settings`, label: "Event details", icon: "event" },
     { href: "/app/settings/account", label: "Account", icon: "account" },
   ];

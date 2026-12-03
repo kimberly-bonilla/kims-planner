@@ -4,6 +4,7 @@ import { useId } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 
 type FieldA11y = { id: string; "aria-invalid"?: true; "aria-describedby"?: string };
 
@@ -72,6 +73,20 @@ export function SelectField({
           {children}
         </Select>
       )}
+    </FieldFrame>
+  );
+}
+
+export function TextareaField({
+  label,
+  hint,
+  error,
+  optional,
+  ...textareaProps
+}: Common & React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return (
+    <FieldFrame label={label} hint={hint} error={error} optional={optional}>
+      {(a11y) => <Textarea {...textareaProps} {...a11y} />}
     </FieldFrame>
   );
 }

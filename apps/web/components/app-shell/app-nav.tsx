@@ -7,6 +7,13 @@ import type { NavIcon, NavItem } from "./nav-items";
 
 const iconPaths: Record<NavIcon, React.ReactNode> = {
   home: <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" strokeLinejoin="round" />,
+  guests: (
+    <>
+      <circle cx="9" cy="8.5" r="3.5" />
+      <path d="M2.5 20c.9-3.3 3.4-5 6.5-5s5.6 1.7 6.5 5" strokeLinecap="round" />
+      <path d="M15.5 5.2a3.5 3.5 0 0 1 0 6.6M18 15.4c1.8.7 3 2.3 3.5 4.6" strokeLinecap="round" />
+    </>
+  ),
   event: (
     <>
       <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
