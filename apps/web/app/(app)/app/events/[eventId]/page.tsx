@@ -7,6 +7,7 @@ import { SummaryCard } from "@/components/dashboard/summary-card";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getEventOr404 } from "@/lib/events";
+import { getRsvpCounts } from "@/lib/guests";
 
 type Params = { params: Promise<{ eventId: string }> };
 
@@ -15,9 +16,11 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   return { title: event.name };
 }
 
-/** Event dashboard (DSH-1). Later slices fill the summary cards (DSH-2 to DSH-4). */
+/** Event dashboard (DSH-1, DSH-2). Later slices fill Budget and Coming up (DSH-3, DSH-4). */
 export default async function EventDashboardPage({ params }: Params) {
   const event = await getEventOr404((await params).eventId);
+  const rsvp = await getRsvpCounts(event.id);
+  const guestsHref = `/app/events/${event.id}/guests`;
   const place = [event.venue, event.city].filter(Boolean).join(", ");
 
   return (
@@ -45,11 +48,22 @@ export default async function EventDashboardPage({ params }: Params) {
 
       {/* One column on phones, two on tablets, three on laptops (DES-5). */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3" data-testid="summary-grid">
-        <SummaryCard
-          title="Guests & RSVPs"
-          emptyText="Add your guests to see who's attending, declined or still pending."
-          comingSoon
-        />
+        {rsvp.invited > 0 ? (
+          <SummaryCard
+            title="Guests & RSVPs"
+            value={`${rsvp.invited} ${rsvp.invited === 1 ? "guest" : "guests"}`}
+            detail={`${rsvp.attending} attending · ${rsvp.declined} declined · ${rsvp.pending} pending`}
+            href={guestsHref}
+            linkLabel="Manage guests"
+          />
+        ) : (
+          <SummaryCard
+            title="Guests & RSVPs"
+            emptyText="Add your guests to see who's attending, declined or still pending."
+            href={guestsHref}
+            linkLabel="Add your first guest"
+          />
+        )}
         <SummaryCard
           title="Budget"
           emptyText="Track estimated and actual costs by category."

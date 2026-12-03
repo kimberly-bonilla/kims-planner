@@ -44,7 +44,7 @@ export function SummaryCard({
 
       {value ? (
         <div>
-          <p className="font-serif text-4xl font-medium leading-none text-plum tabular-nums">{value}</p>
+          <p className="font-serif text-4xl font-medium leading-none text-plum tabular-nums lining-nums">{value}</p>
           {detail && <p className="mt-2 text-sm text-cloak">{detail}</p>}
         </div>
       ) : (
