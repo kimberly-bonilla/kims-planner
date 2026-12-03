@@ -7,6 +7,10 @@
  *
  * Use role classes in components: bg-chablis, text-plum, border-rosy, bg-sage …
  * Never use raw hex in components (ESLint blocks it).
+ *
+ * Contrast rule (WCAG AA 4.5:1, checked by packages/core/src/contrast.test.ts):
+ * muted text (text-cloak) only on ivory or white cards. Directly on the pink
+ * app background (bg-chablis/40) or on chablis, use text-plum.
  */
 @theme {
   --color-chablis: #F4DEDA;
