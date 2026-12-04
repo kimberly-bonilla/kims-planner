@@ -20,6 +20,13 @@ const iconPaths: Record<NavIcon, React.ReactNode> = {
       <path d="M3 10h18M16 14.5h2" strokeLinecap="round" />
     </>
   ),
+  vendors: (
+    <>
+      <path d="M4 9.5V20h16V9.5" strokeLinejoin="round" />
+      <path d="M3 9.5 4.5 4h15L21 9.5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0Z" strokeLinejoin="round" />
+      <path d="M10 20v-5h4v5" strokeLinejoin="round" />
+    </>
+  ),
   event: (
     <>
       <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
@@ -84,7 +91,7 @@ export function BottomNav({ items }: { items: NavItem[] }) {
       className="fixed inset-x-0 bottom-0 z-10 border-t border-rosy/30 bg-ivory pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       <ul className="flex">
-        {items.map((item) => {
+        {items.filter((item) => !item.desktopOnly).map((item) => {
           const active = isActive(pathname, item);
           return (
             <li key={item.href} className="flex-1">
