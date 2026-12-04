@@ -125,6 +125,8 @@ test("unknown or malformed vendor links are a 404, and odd URLs fall back safely
   // A crafted "from" can't send "Back to vendors" anywhere but the directory.
   await page.goto("/app/vendors?q=Sweet%20Layers");
   await page.getByRole("link", { name: "Sweet Layers Bakery" }).click();
+  // Wait for the client-side navigation to finish before reading the address.
+  await expect(page).toHaveURL(/\/app\/vendors\/[0-9a-f-]{36}\?from=/);
   const profileUrl = new URL(page.url());
   profileUrl.searchParams.set("from", "https://evil.example.com");
   await page.goto(profileUrl.toString());
