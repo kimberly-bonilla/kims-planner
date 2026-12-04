@@ -8,3 +8,4 @@ export * from "./profile";
 export * from "./countdown";
 export * from "./guests";
 export * from "./budget";
+export * from "./vendors";

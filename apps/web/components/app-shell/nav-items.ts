@@ -1,24 +1,34 @@
-export type NavIcon = "home" | "guests" | "budget" | "event" | "account";
+export type NavIcon = "home" | "guests" | "budget" | "vendors" | "event" | "account";
 
-export type NavItem = { href: string; label: string; icon: NavIcon; exact?: boolean };
+export type NavItem = {
+  href: string;
+  label: string;
+  icon: NavIcon;
+  exact?: boolean;
+  /**
+   * Leave out of the phone tab bar (it has room for five). Account is still
+   * one tap away in the user menu at the top of every page.
+   */
+  desktopOnly?: boolean;
+};
 
 /**
- * Main navigation for the current event. Later slices add Guests, Budget,
- * Vendors, Checklist and Calendar here. Without an event, only Home shows.
+ * Main navigation for the current event. Later slices add Checklist and
+ * Calendar here. Without an event, only the pages that don't need one show.
  */
 export function buildNavItems(eventId: string | null): NavItem[] {
+  const vendors: NavItem = { href: "/app/vendors", label: "Vendors", icon: "vendors" };
+  const account: NavItem = { href: "/app/settings/account", label: "Account", icon: "account" };
   if (!eventId) {
-    return [
-      { href: "/app", label: "Home", icon: "home", exact: true },
-      { href: "/app/settings/account", label: "Account", icon: "account" },
-    ];
+    return [{ href: "/app", label: "Home", icon: "home", exact: true }, vendors, account];
   }
   const base = `/app/events/${eventId}`;
   return [
     { href: base, label: "Home", icon: "home", exact: true },
     { href: `${base}/guests`, label: "Guests", icon: "guests" },
     { href: `${base}/budget`, label: "Budget", icon: "budget" },
+    vendors,
     { href: `${base}/settings`, label: "Event details", icon: "event" },
-    { href: "/app/settings/account", label: "Account", icon: "account" },
+    { ...account, desktopOnly: true },
   ];
 }
