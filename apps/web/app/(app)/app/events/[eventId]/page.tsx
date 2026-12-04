@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { eventTypeLabel, formatEventDate, utcDateString } from "@kims-planner/core";
+import { eventTypeLabel, formatEventDate, formatMoney, utcDateString } from "@kims-planner/core";
 import { LaceBorder } from "@/components/brand/lace-border";
 import { CountdownCard } from "@/components/dashboard/countdown-card";
 import { SummaryCard } from "@/components/dashboard/summary-card";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { getBudgetSummary } from "@/lib/budget";
 import { getEventOr404 } from "@/lib/events";
 import { getRsvpCounts } from "@/lib/guests";
 
@@ -16,11 +17,12 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   return { title: event.name };
 }
 
-/** Event dashboard (DSH-1, DSH-2). Later slices fill Budget and Coming up (DSH-3, DSH-4). */
+/** Event dashboard (DSH-1 to DSH-3). Slice 11 fills Coming up (DSH-4). */
 export default async function EventDashboardPage({ params }: Params) {
   const event = await getEventOr404((await params).eventId);
-  const rsvp = await getRsvpCounts(event.id);
+  const [rsvp, budget] = await Promise.all([getRsvpCounts(event.id), getBudgetSummary(event.id)]);
   const guestsHref = `/app/events/${event.id}/guests`;
+  const budgetHref = `/app/events/${event.id}/budget`;
   const place = [event.venue, event.city].filter(Boolean).join(", ");
 
   return (
@@ -64,11 +66,22 @@ export default async function EventDashboardPage({ params }: Params) {
             linkLabel="Add your first guest"
           />
         )}
-        <SummaryCard
-          title="Budget"
-          emptyText="Track estimated and actual costs by category."
-          comingSoon
-        />
+        {budget.expenseCount > 0 ? (
+          <SummaryCard
+            title="Budget"
+            value={formatMoney(budget.estimated, event.currency)}
+            detail={`Estimated total · ${formatMoney(budget.actual, event.currency)} actual`}
+            href={budgetHref}
+            linkLabel="Open budget"
+          />
+        ) : (
+          <SummaryCard
+            title="Budget"
+            emptyText="Track estimated and actual costs by category."
+            href={budgetHref}
+            linkLabel="Set up your budget"
+          />
+        )}
         <SummaryCard
           title="Coming up"
           emptyText="Your next tasks and appointments will appear here."

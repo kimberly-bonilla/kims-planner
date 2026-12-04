@@ -50,10 +50,29 @@ function FieldFrame({
 
 type Common = { label: string; hint?: string; error?: string; optional?: boolean };
 
-export function Field({ label, hint, error, optional, ...inputProps }: Common & React.InputHTMLAttributes<HTMLInputElement>) {
+export function Field({
+  label,
+  hint,
+  error,
+  optional,
+  prefix,
+  ...inputProps
+}: Common & { prefix?: string } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "prefix">) {
   return (
     <FieldFrame label={label} hint={hint} error={error} optional={optional}>
-      {(a11y) => <Input {...inputProps} {...a11y} />}
+      {(a11y) =>
+        prefix ? (
+          // A visual prefix such as "CA$". Hidden from screen readers: the label or hint says the currency.
+          <div className="relative">
+            <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-cloak">
+              {prefix}
+            </span>
+            <Input {...inputProps} {...a11y} style={{ paddingLeft: `${prefix.length * 0.6 + 1.25}rem` }} />
+          </div>
+        ) : (
+          <Input {...inputProps} {...a11y} />
+        )
+      }
     </FieldFrame>
   );
 }
