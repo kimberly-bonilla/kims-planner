@@ -76,6 +76,8 @@ test("sign up -> create event -> manage guests and RSVPs (GST-1 to GST-4, DSH-2)
   await page.getByLabel("RSVP for Amara Okafor").selectOption("declined");
   await expect(total(page, "declined")).toHaveText("1");
   await expect(total(page, "pending")).toHaveText("1");
+  // The totals change optimistically; wait for the save to finish (announced only on success) before reloading.
+  await expect(page.getByText("Amara Okafor is now declined.")).toBeAttached();
   await page.reload();
   await expect(page.getByLabel("RSVP for Amara Okafor")).toHaveValue("declined");
   await expect(total(page, "declined")).toHaveText("1");
