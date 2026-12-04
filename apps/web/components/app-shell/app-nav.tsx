@@ -14,6 +14,12 @@ const iconPaths: Record<NavIcon, React.ReactNode> = {
       <path d="M15.5 5.2a3.5 3.5 0 0 1 0 6.6M18 15.4c1.8.7 3 2.3 3.5 4.6" strokeLinecap="round" />
     </>
   ),
+  budget: (
+    <>
+      <rect x="3" y="6" width="18" height="13" rx="2" />
+      <path d="M3 10h18M16 14.5h2" strokeLinecap="round" />
+    </>
+  ),
   event: (
     <>
       <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
