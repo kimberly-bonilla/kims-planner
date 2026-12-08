@@ -10,6 +10,8 @@ export type NavItem = {
    * one tap away in the user menu at the top of every page.
    */
   desktopOnly?: boolean;
+  /** Other pages that also highlight this item (e.g. My vendors under Vendors). */
+  alsoActive?: string[];
 };
 
 /**
@@ -31,7 +33,7 @@ export function buildNavItems(eventId: string | null, options: { isAdmin?: boole
     { href: base, label: "Home", icon: "home", exact: true },
     { href: `${base}/guests`, label: "Guests", icon: "guests" },
     { href: `${base}/budget`, label: "Budget", icon: "budget" },
-    vendors,
+    { ...vendors, alsoActive: [`${base}/vendors`] },
     { href: `${base}/settings`, label: "Event details", icon: "event" },
     { ...account, desktopOnly: true },
     ...admin,

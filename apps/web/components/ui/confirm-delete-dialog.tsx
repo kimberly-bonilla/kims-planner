@@ -11,6 +11,7 @@ export function ConfirmDeleteDialog({
   title,
   description,
   confirmLabel = "Delete",
+  pendingLabel = "Deleting…",
   onConfirm,
   onClose,
 }: {
@@ -18,6 +19,7 @@ export function ConfirmDeleteDialog({
   title: string;
   description: string;
   confirmLabel?: string;
+  pendingLabel?: string;
   onConfirm: () => Promise<{ ok: true } | { ok: false; message: string }>;
   onClose: () => void;
 }) {
@@ -48,7 +50,7 @@ export function ConfirmDeleteDialog({
             })
           }
         >
-          {pending ? "Deleting…" : confirmLabel}
+          {pending ? pendingLabel : confirmLabel}
         </Button>
       </div>
     </Dialog>

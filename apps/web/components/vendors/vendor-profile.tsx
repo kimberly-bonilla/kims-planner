@@ -1,19 +1,27 @@
 import Link from "next/link";
-import { phoneHref, safeWebsiteUrl, vendorCategoryLabel, websiteLabel } from "@kims-planner/core";
+import { phoneHref, safeWebsiteUrl, vendorCategoryLabel, websiteLabel, type VendorStatus } from "@kims-planner/core";
 import { LaceBorder } from "@/components/brand/lace-border";
 import { Card } from "@/components/ui/card";
 import type { VendorProfile } from "@/lib/vendors";
+import { FavoriteButton } from "./favorite-button";
+import { StatusBadge } from "./vendor-status";
 
 /** A vendor's profile: business info, description and contact details (VND-2). */
 export function VendorProfileView({
   vendor,
   backHref,
   isAdmin = false,
+  eventId = null,
+  status = null,
 }: {
   vendor: VendorProfile;
   backHref: string;
   /** Admins see an Edit link, and a note when the profile is hidden. */
   isAdmin?: boolean;
+  /** The event to save to; null before the user has one (no Save button). */
+  eventId?: string | null;
+  /** This vendor's status in the event, or null when not saved. */
+  status?: VendorStatus | null;
 }) {
   const website = safeWebsiteUrl(vendor.website);
   const hasContact = Boolean(vendor.contact_email || vendor.phone || website);
@@ -45,6 +53,27 @@ export function VendorProfileView({
             </p>
             <h1 className="font-serif text-4xl text-plum md:text-5xl">{vendor.business_name}</h1>
           </div>
+
+          {eventId && (
+            <div className="flex flex-wrap items-center gap-3">
+              <FavoriteButton
+                eventId={eventId}
+                vendorId={vendor.id}
+                vendorName={vendor.business_name}
+                status={status}
+                variant="button"
+              />
+              {status && (
+                <p className="flex flex-wrap items-center gap-2 text-sm text-plum">
+                  <span>Status:</span>
+                  <StatusBadge status={status} />
+                  <Link href={`/app/events/${eventId}/vendors`} className="font-medium underline underline-offset-4">
+                    Change it in My vendors
+                  </Link>
+                </p>
+              )}
+            </div>
+          )}
 
           {vendor.description && <p className="whitespace-pre-line text-base text-plum">{vendor.description}</p>}
 
