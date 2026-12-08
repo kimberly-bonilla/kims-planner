@@ -9,18 +9,64 @@ import {
   vendorStatusSummary,
   type VendorStatus,
 } from "@kims-planner/core";
-import { setSavedVendorStatus, unsaveVendor } from "@/app/(app)/app/events/[eventId]/vendors/actions";
+import {
+  confirmVendor,
+  removeSavedVendor,
+  setSavedVendorStatus,
+} from "@/app/(app)/app/events/[eventId]/vendors/actions";
 import { FormMessage } from "@/components/forms/field";
+import { Button } from "@/components/ui/button";
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog";
 import type { SavedVendor } from "@/lib/saved-vendors";
 import { VendorStatusSelect } from "./vendor-status";
 
-/** My vendors: saved vendors grouped by category, with status and remove (VND-3, VST-1). */
+/**
+ * What a confirmed vendor's row says about the budget (BUD-4): add the
+ * agreed price, it's already in, or there's no line yet (with a button).
+ */
+function BudgetNote({
+  vendor,
+  budgetHref,
+  creating,
+  onCreateLine,
+}: {
+  vendor: SavedVendor;
+  budgetHref: string;
+  creating: boolean;
+  onCreateLine: () => void;
+}) {
+  if (vendor.budget_line?.needs_price) {
+    return (
+      <p className="text-sm text-plum">
+        Add the price you agreed in your {vendor.budget_line.category} budget.{" "}
+        <Link href={budgetHref} className="font-medium underline underline-offset-4">
+          Go to Budget
+        </Link>
+      </p>
+    );
+  }
+  if (vendor.budget_line) {
+    return <p className="text-sm text-plum">The price is in your {vendor.budget_line.category} budget.</p>;
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <p className="text-sm text-plum">Not in your budget yet.</p>
+      <Button type="button" variant="outline" size="sm" className="h-11" onClick={onCreateLine} disabled={creating}>
+        {creating ? "Adding…" : `Add a ${vendor.budget_category} budget line`}
+        <span className="sr-only"> for {vendor.business_name}</span>
+      </Button>
+    </div>
+  );
+}
+
+/** My vendors: saved vendors grouped by category, with status, budget notes and remove (VND-3, VST-1, VST-2). */
 export function SavedVendorList({ eventId, vendors }: { eventId: string; vendors: SavedVendor[] }) {
   const [announcement, setAnnouncement] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<SavedVendor | null>(null);
+  const [creatingFor, setCreatingFor] = useState<string | null>(null);
   const [, startTransition] = useTransition();
+  const budgetHref = `/app/events/${eventId}/budget`;
 
   // Status changes show instantly; the server confirms them (and they roll back on failure).
   const [optimistic, applyStatus] = useOptimistic(vendors, (state, change: { id: string; status: VendorStatus }) =>
@@ -34,8 +80,26 @@ export function SavedVendorList({ eventId, vendors }: { eventId: string; vendors
     setError(null);
     startTransition(async () => {
       applyStatus({ id: vendor.id, status });
+      // Confirming also saves the vendor's details and flags the budget (one transaction).
+      if (status === "confirmed") {
+        const result = await confirmVendor(eventId, vendor.id);
+        if (result.ok) setAnnouncement(result.message);
+        else setError(result.message);
+        return;
+      }
       const result = await setSavedVendorStatus(eventId, vendor.id, status);
       if (result.ok) setAnnouncement(`${vendor.business_name} is now ${vendorStatusLabel(status).toLowerCase()}.`);
+      else setError(result.message);
+    });
+  };
+
+  const createLine = (vendor: SavedVendor) => {
+    setError(null);
+    setCreatingFor(vendor.id);
+    startTransition(async () => {
+      const result = await confirmVendor(eventId, vendor.id, true);
+      setCreatingFor(null);
+      if (result.ok) setAnnouncement(`Added a ${vendor.budget_category} budget line for ${vendor.business_name}.`);
       else setError(result.message);
     });
   };
@@ -59,31 +123,51 @@ export function SavedVendorList({ eventId, vendors }: { eventId: string; vendors
             {group.vendors.map((vendor) => (
               <li
                 key={vendor.id}
-                className="flex flex-col gap-3 rounded-lg border border-rosy/40 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-3 rounded-lg border border-rosy/40 bg-white p-4 shadow-sm"
+                data-testid={`saved-vendor-${vendor.id}`}
               >
-                <div className="min-w-0">
-                  <Link
-                    href={`/app/vendors/${vendor.vendor_id}`}
-                    className="font-serif text-xl font-medium text-plum underline-offset-4 hover:underline"
-                  >
-                    {vendor.business_name}
-                  </Link>
-                  <p className="text-sm text-cloak">{vendor.city}</p>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    {vendor.listed && vendor.vendor_id ? (
+                      <Link
+                        href={`/app/vendors/${vendor.vendor_id}`}
+                        className="font-serif text-xl font-medium text-plum underline-offset-4 hover:underline"
+                      >
+                        {vendor.business_name}
+                      </Link>
+                    ) : (
+                      <p className="font-serif text-xl font-medium text-plum">{vendor.business_name}</p>
+                    )}
+                    <p className="text-sm text-cloak">
+                      {vendor.city}
+                      {!vendor.listed && " · No longer in the directory"}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <VendorStatusSelect
+                      vendorName={vendor.business_name}
+                      status={vendor.status}
+                      onChange={(status) => changeStatus(vendor, status)}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setRemoving(vendor)}
+                      className="h-11 rounded-md px-3 text-sm font-medium text-plum underline underline-offset-4 hover:bg-chablis"
+                    >
+                      Remove<span className="sr-only"> {vendor.business_name}</span>
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <VendorStatusSelect
-                    vendorName={vendor.business_name}
-                    status={vendor.status}
-                    onChange={(status) => changeStatus(vendor, status)}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setRemoving(vendor)}
-                    className="h-11 rounded-md px-3 text-sm font-medium text-plum underline underline-offset-4 hover:bg-chablis"
-                  >
-                    Remove<span className="sr-only"> {vendor.business_name}</span>
-                  </button>
-                </div>
+                {vendor.status === "confirmed" && (
+                  <div className="border-t border-rosy/30 pt-3">
+                    <BudgetNote
+                      vendor={vendor}
+                      budgetHref={budgetHref}
+                      creating={creatingFor === vendor.id}
+                      onCreateLine={() => createLine(vendor)}
+                    />
+                  </div>
+                )}
               </li>
             ))}
           </ul>
@@ -95,14 +179,16 @@ export function SavedVendorList({ eventId, vendors }: { eventId: string; vendors
         title={removing ? `Remove ${removing.business_name} from My vendors?` : ""}
         description={
           removing && removing.status !== "saved"
-            ? `Its status (${vendorStatusLabel(removing.status)}) will be lost. You can save it again from the directory.`
+            ? `Its status (${vendorStatusLabel(removing.status)}) will be lost.${
+                removing.listed ? " You can save it again from the directory." : " It's no longer in the directory, so it can't be saved again."
+              }`
             : "You can save it again from the directory."
         }
         confirmLabel="Remove"
         pendingLabel="Removing…"
         onConfirm={async () => {
           if (!removing) return { ok: true };
-          const result = await unsaveVendor(eventId, removing.vendor_id);
+          const result = await removeSavedVendor(eventId, removing.id);
           if (result.ok) setAnnouncement(`${removing.business_name} was removed from My vendors.`);
           return result;
         }}
@@ -111,3 +197,4 @@ export function SavedVendorList({ eventId, vendors }: { eventId: string; vendors
     </div>
   );
 }
+

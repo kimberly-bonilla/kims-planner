@@ -1,40 +1,81 @@
 import "server-only";
 import { cache } from "react";
-import { countVendorStatuses, type VendorCategory, type VendorStatus, type VendorStatusCounts } from "@kims-planner/core";
+import {
+  budgetCategoryForVendor,
+  countVendorStatuses,
+  type VendorCategory,
+  type VendorStatus,
+  type VendorStatusCounts,
+} from "@kims-planner/core";
 import { createClient } from "@/lib/supabase/server";
 
 export type SavedVendor = {
   id: string;
   status: VendorStatus;
-  vendor_id: string;
+  /** null when the vendor was deleted from the directory (kept because it's confirmed). */
+  vendor_id: string | null;
   business_name: string;
   category: VendorCategory;
   city: string;
+  /** false when the vendor is no longer in the directory (hidden or deleted). */
+  listed: boolean;
+  /** The budget category confirming uses, e.g. "Cake" for bakers. */
+  budget_category: string;
+  /** Its linked budget line, if any (Slice 9). */
+  budget_line: { category: string; needs_price: boolean } | null;
 };
+
+type Details = { business_name: string; category: VendorCategory; city: string };
 
 type SavedVendorRow = {
   id: string;
   status: VendorStatus;
-  vendor_id: string;
-  // null when the vendor has since been hidden from the directory (RLS).
-  vendor: { business_name: string; category: VendorCategory; city: string } | null;
+  vendor_id: string | null;
+  // null when the vendor has since been hidden or deleted (RLS / foreign key).
+  vendor: Details | null;
+  // The details saved when the vendor was confirmed.
+  confirmed_snapshot: Partial<Details> | null;
+  budget_lines: { needs_price: boolean; category: { name: string } | null }[];
 };
 
+function fromSnapshot(snapshot: Partial<Details> | null): Details | null {
+  if (!snapshot?.business_name || !snapshot.category || !snapshot.city) return null;
+  return { business_name: snapshot.business_name, category: snapshot.category, city: snapshot.city };
+}
+
 /**
- * An event's saved vendors (VND-3), plus how many are no longer listed in
- * the directory (hidden by an admin, so their details can't be shown).
+ * An event's saved vendors (VND-3). Vendors no longer in the directory are
+ * still shown when they were confirmed (from the saved snapshot); otherwise
+ * they're only counted, because their details can't be shown.
  */
 export const getSavedVendors = cache(
   async (eventId: string): Promise<{ vendors: SavedVendor[]; unlistedCount: number }> => {
     const supabase = await createClient();
     const { data, error } = await supabase
       .from("saved_vendors")
-      .select("id, status, vendor_id, vendor:vendors(business_name, category, city)")
+      .select(
+        "id, status, vendor_id, confirmed_snapshot, vendor:vendors(business_name, category, city), budget_lines:expenses!expenses_source_saved_vendor_fkey(needs_price, category:budget_categories(name))",
+      )
       .eq("event_id", eventId)
       .returns<SavedVendorRow[]>();
     if (error) throw new Error(`Could not load saved vendors: ${error.message}`);
     const rows = data ?? [];
-    const vendors = rows.flatMap(({ vendor, ...saved }) => (vendor ? [{ ...saved, ...vendor }] : []));
+    const vendors = rows.flatMap((row): SavedVendor[] => {
+      const details = row.vendor ?? fromSnapshot(row.confirmed_snapshot);
+      if (!details) return [];
+      const line = row.budget_lines[0];
+      return [
+        {
+          id: row.id,
+          status: row.status,
+          vendor_id: row.vendor_id,
+          ...details,
+          listed: row.vendor !== null,
+          budget_category: budgetCategoryForVendor(details.category),
+          budget_line: line ? { category: line.category?.name ?? budgetCategoryForVendor(details.category), needs_price: line.needs_price } : null,
+        },
+      ];
+    });
     return { vendors, unlistedCount: rows.length - vendors.length };
   },
 );
@@ -46,6 +87,7 @@ export const getSavedVendorStatuses = cache(async (eventId: string): Promise<Rec
     .from("saved_vendors")
     .select("vendor_id, status")
     .eq("event_id", eventId)
+    .not("vendor_id", "is", null)
     .returns<{ vendor_id: string; status: VendorStatus }[]>();
   if (error) throw new Error(`Could not load saved vendors: ${error.message}`);
   return Object.fromEntries((data ?? []).map((row) => [row.vendor_id, row.status]));
@@ -53,6 +95,6 @@ export const getSavedVendorStatuses = cache(async (eventId: string): Promise<Rec
 
 /** Status totals for the dashboard card. */
 export async function getSavedVendorCounts(eventId: string): Promise<VendorStatusCounts> {
-  const statuses = await getSavedVendorStatuses(eventId);
-  return countVendorStatuses(Object.values(statuses).map((status) => ({ status })));
+  const { vendors } = await getSavedVendors(eventId);
+  return countVendorStatuses(vendors);
 }
