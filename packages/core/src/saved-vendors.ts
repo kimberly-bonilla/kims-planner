@@ -69,3 +69,46 @@ export function vendorStatusSummary(counts: VendorStatusCounts): string {
     .map((s) => `${counts[s]} ${LABELS[s].toLowerCase()}`);
   return parts.join(" · ");
 }
+
+/**
+ * Founder decision 5: the fixed vendor → budget category mapping. Confirming
+ * a vendor looks for this category (case-insensitive) in the event's budget,
+ * and creates it if the user asks.
+ */
+export const VENDOR_BUDGET_CATEGORY: Record<VendorCategory, string> = {
+  bakers: "Cake",
+  photographers: "Photography",
+  florists: "Flowers",
+  makeup_artists: "Beauty",
+  hairstylists: "Beauty",
+  djs: "Entertainment",
+  caterers: "Catering",
+  venues: "Venue",
+  decorators: "Decor",
+  transportation: "Transportation",
+};
+
+export function budgetCategoryForVendor(category: VendorCategory): string {
+  return VENDOR_BUDGET_CATEGORY[category];
+}
+
+/** What confirm_saved_vendor() did with the budget. */
+export const CONFIRM_OUTCOMES = ["flagged", "priced", "needs_line", "created"] as const;
+export type ConfirmOutcome = (typeof CONFIRM_OUTCOMES)[number];
+
+export function isConfirmOutcome(value: unknown): value is ConfirmOutcome {
+  return typeof value === "string" && (CONFIRM_OUTCOMES as readonly string[]).includes(value);
+}
+
+/** Announcement after confirming, e.g. "Sweet Layers Bakery is confirmed. Add the price you agreed in your Cake budget." */
+export function confirmMessage(vendorName: string, budgetCategory: string, outcome: ConfirmOutcome): string {
+  switch (outcome) {
+    case "flagged":
+    case "created":
+      return `${vendorName} is confirmed. Add the price you agreed in your ${budgetCategory} budget.`;
+    case "priced":
+      return `${vendorName} is confirmed. Its price is already in your budget.`;
+    case "needs_line":
+      return `${vendorName} is confirmed. Add a ${budgetCategory} budget line to track the price.`;
+  }
+}

@@ -12,6 +12,12 @@ export type Expense = {
   /** Whole cents; null when not set. */
   estimated_cents: number | null;
   actual_cents: number | null;
+  /**
+   * The confirmed vendor whose agreed price should go here (Slice 9). Set
+   * only while the line still needs its price and the vendor is still
+   * Confirmed; the row is highlighted until the actual cost is entered.
+   */
+  needs_price_from: string | null;
 };
 
 type ExpenseRow = {
@@ -20,15 +26,19 @@ type ExpenseRow = {
   description: string;
   estimated_cost: number | string | null;
   actual_cost: number | string | null;
+  needs_price: boolean;
+  source: { status: string; confirmed_snapshot: { business_name?: string } | null } | null;
 };
 
 function toExpense(row: ExpenseRow): Expense {
+  const vendorName = row.source?.status === "confirmed" ? row.source.confirmed_snapshot?.business_name : undefined;
   return {
     id: row.id,
     category_id: row.category_id,
     description: row.description,
     estimated_cents: dbMoneyToCents(row.estimated_cost),
     actual_cents: dbMoneyToCents(row.actual_cost),
+    needs_price_from: row.needs_price && vendorName ? vendorName : null,
   };
 }
 
@@ -45,7 +55,9 @@ export const getBudget = cache(async (eventId: string): Promise<{ categories: Bu
       .returns<BudgetCategory[]>(),
     supabase
       .from("expenses")
-      .select("id, category_id, description, estimated_cost, actual_cost")
+      .select(
+        "id, category_id, description, estimated_cost, actual_cost, needs_price, source:saved_vendors!expenses_source_saved_vendor_fkey(status, confirmed_snapshot)",
+      )
       .eq("event_id", eventId)
       .order("created_at", { ascending: true })
       .returns<ExpenseRow[]>(),
@@ -62,7 +74,7 @@ export const getBudgetSummary = cache(async (eventId: string): Promise<BudgetTot
     .from("expenses")
     .select("category_id, estimated_cost, actual_cost")
     .eq("event_id", eventId)
-    .returns<Omit<ExpenseRow, "id" | "description">[]>();
+    .returns<Pick<ExpenseRow, "category_id" | "estimated_cost" | "actual_cost">[]>();
   if (error) throw new Error(`Could not load budget summary: ${error.message}`);
   const rows = (data ?? []).map((r) => ({
     category_id: r.category_id,

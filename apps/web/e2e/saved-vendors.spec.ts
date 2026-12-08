@@ -76,7 +76,9 @@ test("save vendors and track their status (VND-3, VST-1)", async ({ page }, test
   await page.getByLabel("Status for Sweet Layers Bakery").selectOption("contacted");
   await expect(announced(page, "Sweet Layers Bakery is now contacted.")).toBeAttached();
   await page.getByLabel("Status for Bloom Theory").selectOption("confirmed");
-  await expect(announced(page, "Bloom Theory is now confirmed.")).toBeAttached();
+  // Confirming goes through the budget check (Slice 9); this event has no budget yet.
+  await expect(announced(page, "Bloom Theory is confirmed. Add a Flowers budget line to track the price.")).toBeAttached();
+  await expect(page.getByRole("button", { name: "Add a Flowers budget line for Bloom Theory" })).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Status for Sweet Layers Bakery")).toHaveValue("contacted");
   await expect(page.getByLabel("Status for Bloom Theory")).toHaveValue("confirmed");

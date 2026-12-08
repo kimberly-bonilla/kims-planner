@@ -80,6 +80,45 @@ function BudgetSummary({ estimated, actual, difference, currency }: { estimated:
   );
 }
 
+/**
+ * Confirmed vendors whose agreed price hasn't been entered yet (BUD-4). The
+ * price is never filled in for the user; each button opens that line.
+ */
+function NeedsPriceBanner({
+  items,
+  categoryName,
+  onAddPrice,
+}: {
+  items: Expense[];
+  categoryName: (id: string) => string;
+  onAddPrice: (expense: Expense) => void;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <section
+      aria-labelledby="needs-price-heading"
+      className="flex flex-col gap-3 rounded-lg border border-rosewater border-l-4 bg-white px-4 py-4"
+      data-testid="needs-price-banner"
+    >
+      <h2 id="needs-price-heading" className="font-serif text-xl font-medium text-plum">
+        {items.length === 1 ? "Add the price you agreed" : `Add the prices you agreed (${items.length})`}
+      </h2>
+      <ul className="flex flex-col gap-2">
+        {items.map((e) => (
+          <li key={e.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <p className="text-sm text-plum">
+              <span className="font-medium">{e.needs_price_from}</span> is confirmed · {categoryName(e.category_id)}
+            </p>
+            <Button type="button" variant="outline" size="sm" className="h-11" onClick={() => onAddPrice(e)}>
+              Add price<span className="sr-only"> for {e.needs_price_from}</span>
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function BudgetManager({
   eventId,
   currency,
@@ -103,6 +142,9 @@ export function BudgetManager({
     for (const e of expenses) map.set(e.category_id, [...(map.get(e.category_id) ?? []), e]);
     return map;
   }, [expenses]);
+
+  const needsPrice = useMemo(() => expenses.filter((e) => e.needs_price_from !== null), [expenses]);
+  const categoryName = useCallback((id: string) => categories.find((c) => c.id === id)?.name ?? "", [categories]);
 
   const close = useCallback(() => setDialog(null), []);
   const onSaved = useCallback((message: string) => {
@@ -130,6 +172,12 @@ export function BudgetManager({
   return (
     <div className="flex flex-col gap-5">
       <BudgetSummary estimated={totals.estimated} actual={totals.actual} difference={totals.difference} currency={currency} />
+
+      <NeedsPriceBanner
+        items={needsPrice}
+        categoryName={categoryName}
+        onAddPrice={(expense) => setDialog({ kind: "edit-expense", expense })}
+      />
 
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
@@ -241,11 +289,22 @@ export function BudgetManager({
                         </thead>
                         <tbody className="divide-y divide-rosy/30">
                           {items.map((e) => (
-                            <tr key={e.id}>
+                            <tr
+                              key={e.id}
+                              // Highlighted until the agreed price is entered (Plum on Chablis: 5.7:1).
+                              className={cn(e.needs_price_from && "bg-chablis shadow-[inset_4px_0_0_var(--color-rosewater)]")}
+                              data-needs-price={e.needs_price_from ? "true" : undefined}
+                            >
                               <th scope="row" className="px-3 py-2 align-middle font-normal sm:px-4">
                                 <span className="block text-plum">{e.description}</span>
+                                {e.needs_price_from && (
+                                  <span className="block text-sm font-medium text-plum">
+                                    Add the price you agreed with {e.needs_price_from}
+                                  </span>
+                                )}
                                 {/* Phones: amounts under the description instead of in columns. */}
-                                <span className="block text-xs text-cloak sm:hidden">
+                                {/* Cloak only on white; Plum on the highlighted (Chablis) row. */}
+                                <span className={cn("block text-xs sm:hidden", e.needs_price_from ? "text-plum" : "text-cloak")}>
                                   Est. <Amount cents={e.estimated_cents} currency={currency} /> · Actual{" "}
                                   <Amount cents={e.actual_cents} currency={currency} />
                                 </span>
