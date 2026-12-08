@@ -38,7 +38,8 @@ function BudgetNote({
   if (vendor.budget_line?.needs_price) {
     return (
       <p className="text-sm text-plum">
-        Add the price you agreed in your {vendor.budget_line.category} budget.{" "}
+        {/* Its own element, so the sentence can be found apart from the link. */}
+        <span>Add the price you agreed in your {vendor.budget_line.category} budget.</span>{" "}
         <Link href={budgetHref} className="font-medium underline underline-offset-4">
           Go to Budget
         </Link>

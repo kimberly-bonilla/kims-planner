@@ -97,7 +97,14 @@ export function FavoriteButton({
           <span className="sr-only">Save {vendorName}</span>
         </button>
       ) : (
-        <Button type="button" variant={saved ? "outline" : "default"} onClick={onClick} className={className}>
+        // transition-none: the style swaps instantly when saved, instead of fading
+        // through colours that are briefly too faint to read (caught by axe on phones).
+        <Button
+          type="button"
+          variant={saved ? "outline" : "default"}
+          onClick={onClick}
+          className={cn("transition-none", className)}
+        >
           <Heart filled={saved} />
           {saved ? "Remove from My vendors" : "Save to My vendors"}
         </Button>
