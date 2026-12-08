@@ -10,6 +10,7 @@ import { getBudgetSummary } from "@/lib/budget";
 import { getEventOr404 } from "@/lib/events";
 import { getRsvpCounts } from "@/lib/guests";
 import { getSavedVendorCounts } from "@/lib/saved-vendors";
+import { getTaskCounts } from "@/lib/tasks";
 
 type Params = { params: Promise<{ eventId: string }> };
 
@@ -18,17 +19,19 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   return { title: event.name };
 }
 
-/** Event dashboard (DSH-1 to DSH-3, plus saved vendors). Slice 11 fills Coming up (DSH-4). */
+/** Event dashboard (DSH-1 to DSH-3, plus saved vendors and checklist progress). Slice 11 fills Coming up (DSH-4). */
 export default async function EventDashboardPage({ params }: Params) {
   const event = await getEventOr404((await params).eventId);
-  const [rsvp, budget, vendors] = await Promise.all([
+  const [rsvp, budget, vendors, tasks] = await Promise.all([
     getRsvpCounts(event.id),
     getBudgetSummary(event.id),
     getSavedVendorCounts(event.id),
+    getTaskCounts(event.id),
   ]);
   const vendorsHref = `/app/events/${event.id}/vendors`;
   const guestsHref = `/app/events/${event.id}/guests`;
   const budgetHref = `/app/events/${event.id}/budget`;
+  const checklistHref = `/app/events/${event.id}/checklist`;
   const place = [event.venue, event.city].filter(Boolean).join(", ");
 
   return (
@@ -104,12 +107,28 @@ export default async function EventDashboardPage({ params }: Params) {
             linkLabel="Find vendors"
           />
         )}
-        {/* Full width on laptops, so the grid stays even (two rows of three). */}
+        {tasks.total > 0 ? (
+          <SummaryCard
+            title="Checklist"
+            value={`${tasks.done} of ${tasks.total}`}
+            detail={`Tasks done · ${tasks.todo} to go`}
+            href={checklistHref}
+            linkLabel="Open checklist"
+          />
+        ) : (
+          <SummaryCard
+            title="Checklist"
+            emptyText="Add the tasks you need to get done before the big day."
+            href={checklistHref}
+            linkLabel="Open checklist"
+          />
+        )}
+        {/* Two columns wide: its own row on tablets, beside Checklist on laptops, so the grid stays even. */}
         <SummaryCard
           title="Coming up"
           emptyText="Your next tasks and appointments will appear here."
           comingSoon
-          className="lg:col-span-3"
+          className="md:col-span-2"
         />
       </div>
     </div>
