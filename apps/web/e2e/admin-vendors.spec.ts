@@ -63,6 +63,8 @@ test("admins add, edit, hide, publish and delete vendors (VND-4)", async ({ page
   await page.locator("details").getByRole("link", { name: "Vendor admin" }).click();
   await expect(page).toHaveURL(/\/app\/admin\/vendors$/);
   await expect(page.getByRole("heading", { level: 1, name: "Vendor admin" })).toBeVisible();
+  // The account menu closes after choosing a link (it used to stay open and cover the page).
+  await expect(page.locator("details")).not.toHaveAttribute("open");
   await expect(page.getByTestId("admin-vendor-counts")).toContainText("hidden");
   await expectNoA11yViolations(page);
 
