@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
+import { firstFieldErrors } from "./auth";
 import {
+  EMPTY_VENDOR_FORM,
   VENDOR_CATEGORIES,
   hasVendorFilters,
   parseVendorSearch,
   phoneHref,
   safeWebsiteUrl,
+  vendorSchema,
+  vendorToFormValues,
+  vendorToRow,
   vendorCategoryLabel,
   vendorResultsSummary,
   vendorSearchHref,
@@ -129,5 +134,87 @@ describe("contact links", () => {
   it("builds phone links", () => {
     expect(phoneHref("(416) 555-0101")).toBe("tel:4165550101");
     expect(phoneHref("+44 20 7946 0018")).toBe("tel:+442079460018");
+  });
+});
+
+describe("vendorSchema (admin form, VND-4)", () => {
+  const valid = {
+    businessName: "  Sweet Layers Bakery ",
+    category: "bakers",
+    city: " Toronto ",
+    contactEmail: " Hello@SweetLayers.example.com ",
+    phone: " (416) 555-0101 ",
+    website: " sweetlayers.example.com ",
+    description: "  Buttercream cakes. ",
+    isPublished: true,
+  };
+
+  it("tidies values and adds https:// to a bare website", () => {
+    expect(vendorSchema.parse(valid)).toEqual({
+      businessName: "Sweet Layers Bakery",
+      category: "bakers",
+      city: "Toronto",
+      contactEmail: "hello@sweetlayers.example.com",
+      phone: "(416) 555-0101",
+      website: "https://sweetlayers.example.com",
+      description: "Buttercream cakes.",
+      isPublished: true,
+    });
+  });
+
+  it("only needs a name, category and city; empty optional fields become null", () => {
+    const parsed = vendorSchema.parse({ ...EMPTY_VENDOR_FORM, businessName: "DJ Nova", category: "djs", city: "Chicago", isPublished: false });
+    expect(parsed).toMatchObject({ contactEmail: null, phone: null, website: null, description: null, isPublished: false });
+  });
+
+  it("keeps an existing http(s) scheme and path", () => {
+    expect(vendorSchema.parse({ ...valid, website: "http://shop.example.com/cakes?x=1" }).website).toBe(
+      "http://shop.example.com/cakes?x=1",
+    );
+  });
+
+  it("reports a friendly error for each field", () => {
+    const r = vendorSchema.safeParse({
+      businessName: " ",
+      category: "plumbers",
+      city: "",
+      contactEmail: "nope",
+      phone: "call me",
+      website: "not a site",
+      description: "x".repeat(2001),
+      isPublished: true,
+    });
+    expect(r.success).toBe(false);
+    if (r.success) return;
+    expect(firstFieldErrors(r.error)).toEqual({
+      businessName: "Enter the business name.",
+      category: "Choose a category.",
+      city: "Enter the city.",
+      contactEmail: "Enter a valid email address.",
+      phone: "Enter a valid phone number.",
+      website: "Enter a website like example.com.",
+      description: "Use 2,000 characters or fewer.",
+    });
+  });
+
+  it("rejects unsafe or incomplete websites", () => {
+    for (const website of ["javascript:alert(1)", "localhost", "https://", "ftp://example.com", "exa mple.com"]) {
+      expect(vendorSchema.safeParse({ ...valid, website }).success).toBe(false);
+    }
+  });
+
+  it("converts between the form and database rows", () => {
+    const row = vendorToRow(vendorSchema.parse(valid));
+    expect(row).toEqual({
+      business_name: "Sweet Layers Bakery",
+      category: "bakers",
+      city: "Toronto",
+      contact_email: "hello@sweetlayers.example.com",
+      phone: "(416) 555-0101",
+      website: "https://sweetlayers.example.com",
+      description: "Buttercream cakes.",
+      is_published: true,
+    });
+    expect(vendorToFormValues({ ...row, phone: null, description: null })).toMatchObject({ phone: "", description: "" });
   });
 });

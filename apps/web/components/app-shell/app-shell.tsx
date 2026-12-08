@@ -10,7 +10,7 @@ export function AppShell({
   navItems,
   children,
 }: {
-  user: { name: string; email: string };
+  user: { name: string; email: string; isAdmin?: boolean };
   navItems: NavItem[];
   children: React.ReactNode;
 }) {
@@ -26,7 +26,7 @@ export function AppShell({
         <Link href="/app" aria-label="Kim's Planner home" className="rounded-md">
           <Wordmark size="sm" />
         </Link>
-        <UserMenu name={user.name} email={user.email} />
+        <UserMenu name={user.name} email={user.email} isAdmin={user.isAdmin} />
       </header>
       <div className="flex flex-1">
         <SideNav items={navItems} />

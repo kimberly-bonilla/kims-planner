@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { parseVendorSearch, vendorSearchHref } from "@kims-planner/core";
 import { VendorProfileView } from "@/components/vendors/vendor-profile";
+import { isAdmin } from "@/lib/auth";
 import { getVendorOr404 } from "@/lib/vendors";
 
 type Props = {
@@ -21,5 +22,5 @@ export default async function VendorProfilePage({ params, searchParams }: Props)
   const from = (await searchParams).from;
   const backHref = vendorSearchHref(parseVendorSearch(Object.fromEntries(new URLSearchParams(typeof from === "string" ? from : ""))));
 
-  return <VendorProfileView vendor={vendor} backHref={backHref} />;
+  return <VendorProfileView vendor={vendor} backHref={backHref} isAdmin={await isAdmin()} />;
 }

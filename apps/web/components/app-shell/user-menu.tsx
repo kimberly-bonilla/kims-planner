@@ -2,7 +2,7 @@ import Link from "next/link";
 import { logOut } from "@/app/(auth)/actions";
 
 /** Name + email with a log-out button. Uses <details> so it works without JavaScript. */
-export function UserMenu({ name, email }: { name: string; email: string }) {
+export function UserMenu({ name, email, isAdmin = false }: { name: string; email: string; isAdmin?: boolean }) {
   const initial = (name || email).trim().charAt(0).toUpperCase() || "?";
   return (
     <details className="group relative">
@@ -29,6 +29,14 @@ export function UserMenu({ name, email }: { name: string; email: string }) {
         >
           Account settings
         </Link>
+        {isAdmin && (
+          <Link
+            href="/app/admin/vendors"
+            className="flex h-11 w-full items-center rounded-md px-3 text-left text-sm text-plum hover:bg-chablis"
+          >
+            Vendor admin
+          </Link>
+        )}
         <form action={logOut}>
           <button
             type="submit"

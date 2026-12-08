@@ -1,5 +1,5 @@
 import "server-only";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { isCurrency, type Currency } from "@kims-planner/core";
 import { createClient } from "@/lib/supabase/server";
@@ -30,3 +30,26 @@ export const requireUser = cache(async () => {
     defaultCurrency,
   };
 });
+
+/**
+ * True when the signed-in user is a vendor admin (profiles.is_admin, set by
+ * hand in SQL). Cached per request. Row Level Security enforces the same rule
+ * in the database, so this only decides what to show and what to attempt.
+ */
+export const isAdmin = cache(async (): Promise<boolean> => {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("is_admin");
+  return !error && data === true;
+});
+
+/**
+ * For admin pages: signed in (or a redirect to /login), and an admin, or a 404.
+ * A 404 (not "forbidden") so the admin area's existence isn't revealed.
+ * Call it in every admin page, not only the layout: layouts don't re-run on
+ * every navigation.
+ */
+export async function requireAdmin() {
+  const user = await requireUser();
+  if (!(await isAdmin())) notFound();
+  return user;
+}
