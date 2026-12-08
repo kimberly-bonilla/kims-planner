@@ -6,6 +6,7 @@ import {
   vendorSearchHref,
   vendorSearchTitle,
   type VendorSearch,
+  type VendorStatus,
 } from "@kims-planner/core";
 import { Button } from "@/components/ui/button";
 import type { VendorListItem } from "@/lib/vendors";
@@ -19,11 +20,17 @@ export function VendorDirectory({
   cities,
   vendors,
   total,
+  eventId,
+  savedStatuses,
 }: {
   search: VendorSearch;
   cities: string[];
   vendors: VendorListItem[];
   total: number;
+  /** The event hearts save to; null before the user has one (no hearts). */
+  eventId: string | null;
+  /** vendor id → status, for vendors already saved to the event. */
+  savedStatuses: Record<string, VendorStatus>;
 }) {
   const filtered = hasVendorFilters(search);
   const pageCount = Math.max(1, Math.ceil(total / VENDOR_PAGE_SIZE));
@@ -50,7 +57,7 @@ export function VendorDirectory({
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {vendors.map((vendor) => (
               <li key={vendor.id}>
-                <VendorCard vendor={vendor} from={from} />
+                <VendorCard vendor={vendor} from={from} eventId={eventId} status={savedStatuses[vendor.id] ?? null} />
               </li>
             ))}
           </ul>

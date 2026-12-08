@@ -56,7 +56,9 @@ function Icon({ name }: { name: NavIcon }) {
 }
 
 function isActive(pathname: string, item: NavItem) {
-  return item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
+  const under = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  if (item.exact) return pathname === item.href;
+  return under(item.href) || (item.alsoActive ?? []).some(under);
 }
 
 /** Side navigation on laptops. */

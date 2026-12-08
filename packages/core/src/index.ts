@@ -9,3 +9,4 @@ export * from "./countdown";
 export * from "./guests";
 export * from "./budget";
 export * from "./vendors";
+export * from "./saved-vendors";

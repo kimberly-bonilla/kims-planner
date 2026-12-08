@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { eventTypeLabel, formatEventDate, formatMoney, utcDateString } from "@kims-planner/core";
+import { eventTypeLabel, formatEventDate, formatMoney, utcDateString, vendorStatusSummary } from "@kims-planner/core";
 import { LaceBorder } from "@/components/brand/lace-border";
 import { CountdownCard } from "@/components/dashboard/countdown-card";
 import { SummaryCard } from "@/components/dashboard/summary-card";
@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { getBudgetSummary } from "@/lib/budget";
 import { getEventOr404 } from "@/lib/events";
 import { getRsvpCounts } from "@/lib/guests";
+import { getSavedVendorCounts } from "@/lib/saved-vendors";
 
 type Params = { params: Promise<{ eventId: string }> };
 
@@ -17,10 +18,15 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   return { title: event.name };
 }
 
-/** Event dashboard (DSH-1 to DSH-3). Slice 11 fills Coming up (DSH-4). */
+/** Event dashboard (DSH-1 to DSH-3, plus saved vendors). Slice 11 fills Coming up (DSH-4). */
 export default async function EventDashboardPage({ params }: Params) {
   const event = await getEventOr404((await params).eventId);
-  const [rsvp, budget] = await Promise.all([getRsvpCounts(event.id), getBudgetSummary(event.id)]);
+  const [rsvp, budget, vendors] = await Promise.all([
+    getRsvpCounts(event.id),
+    getBudgetSummary(event.id),
+    getSavedVendorCounts(event.id),
+  ]);
+  const vendorsHref = `/app/events/${event.id}/vendors`;
   const guestsHref = `/app/events/${event.id}/guests`;
   const budgetHref = `/app/events/${event.id}/budget`;
   const place = [event.venue, event.city].filter(Boolean).join(", ");
@@ -82,11 +88,28 @@ export default async function EventDashboardPage({ params }: Params) {
             linkLabel="Set up your budget"
           />
         )}
+        {vendors.total > 0 ? (
+          <SummaryCard
+            title="Vendors"
+            value={`${vendors.total} ${vendors.total === 1 ? "vendor" : "vendors"}`}
+            detail={vendorStatusSummary(vendors)}
+            href={vendorsHref}
+            linkLabel="Open My vendors"
+          />
+        ) : (
+          <SummaryCard
+            title="Vendors"
+            emptyText="Save vendors from the directory and track who you've contacted."
+            href="/app/vendors"
+            linkLabel="Find vendors"
+          />
+        )}
+        {/* Full width on laptops, so the grid stays even (two rows of three). */}
         <SummaryCard
           title="Coming up"
           emptyText="Your next tasks and appointments will appear here."
           comingSoon
-          className="md:col-span-2 lg:col-span-1"
+          className="lg:col-span-3"
         />
       </div>
     </div>
