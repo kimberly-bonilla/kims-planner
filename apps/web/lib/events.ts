@@ -15,9 +15,11 @@ export type EventRow = {
   venue: string | null;
   currency: Currency;
   created_at: string;
+  /** When the starter checklist was added (Slice 10); null for events that predate it. */
+  checklist_seeded_at: string | null;
 };
 
-const EVENT_COLUMNS = "id, name, type, custom_type, event_date, city, venue, currency, created_at";
+const EVENT_COLUMNS = "id, name, type, custom_type, event_date, city, venue, currency, created_at, checklist_seeded_at";
 
 /** The signed-in user's events, oldest first. RLS guarantees only their own rows come back. */
 export const getMyEvents = cache(async (): Promise<EventRow[]> => {

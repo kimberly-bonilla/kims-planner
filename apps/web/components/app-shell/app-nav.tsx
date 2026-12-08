@@ -39,6 +39,12 @@ const iconPaths: Record<NavIcon, React.ReactNode> = {
       <path d="M3.5 9.5h17M8 3v4M16 3v4" strokeLinecap="round" />
     </>
   ),
+  checklist: (
+    <>
+      <rect x="4.5" y="3.5" width="15" height="17" rx="2" />
+      <path d="m8 9 1.5 1.5L12 8M8 15l1.5 1.5L12 14M14 9.5h2.5M14 15.5h2.5" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  ),
   account: (
     <>
       <circle cx="12" cy="8.5" r="4" />

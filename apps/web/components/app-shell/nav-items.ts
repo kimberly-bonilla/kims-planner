@@ -1,4 +1,4 @@
-export type NavIcon = "home" | "guests" | "budget" | "vendors" | "event" | "account" | "admin";
+export type NavIcon = "home" | "guests" | "budget" | "vendors" | "checklist" | "event" | "account" | "admin";
 
 export type NavItem = {
   href: string;
@@ -15,8 +15,8 @@ export type NavItem = {
 };
 
 /**
- * Main navigation for the current event. Later slices add Checklist and
- * Calendar here. Without an event, only the pages that don't need one show.
+ * Main navigation for the current event. Slice 11 adds Calendar here.
+ * Without an event, only the pages that don't need one show.
  */
 export function buildNavItems(eventId: string | null, options: { isAdmin?: boolean } = {}): NavItem[] {
   const vendors: NavItem = { href: "/app/vendors", label: "Vendors", icon: "vendors" };
@@ -33,8 +33,10 @@ export function buildNavItems(eventId: string | null, options: { isAdmin?: boole
     { href: base, label: "Home", icon: "home", exact: true },
     { href: `${base}/guests`, label: "Guests", icon: "guests" },
     { href: `${base}/budget`, label: "Budget", icon: "budget" },
+    { href: `${base}/checklist`, label: "Checklist", icon: "checklist" },
     { ...vendors, alsoActive: [`${base}/vendors`] },
-    { href: `${base}/settings`, label: "Event details", icon: "event" },
+    // On phones the tab bar is full (five items); the dashboard's "Edit event details" button links here.
+    { href: `${base}/settings`, label: "Event details", icon: "event", desktopOnly: true },
     { ...account, desktopOnly: true },
     ...admin,
   ];

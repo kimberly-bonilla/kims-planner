@@ -10,3 +10,4 @@ export * from "./guests";
 export * from "./budget";
 export * from "./vendors";
 export * from "./saved-vendors";
+export * from "./checklist";

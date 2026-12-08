@@ -13,6 +13,7 @@ import {
 } from "@kims-planner/core";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { addStarterTasks } from "@/lib/tasks";
 
 export type EventFormValues = {
   name: string;
@@ -65,6 +66,10 @@ export async function createEvent(_prev: EventFormState, formData: FormData): Pr
     const limitHit = error.message.includes("event_limit_reached");
     return { status: "error", message: limitHit ? EVENT_LIMIT_MESSAGE : GENERIC_ERROR, values };
   }
+
+  // Every new event starts with the starter checklist (CHK-1). If this fails,
+  // the checklist page adds it on first visit instead.
+  await addStarterTasks(data.id, parsed.data.eventDate);
 
   revalidatePath("/app", "layout");
   redirect(`/app/events/${data.id}`);
