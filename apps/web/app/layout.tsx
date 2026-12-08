@@ -1,19 +1,32 @@
 import type { Metadata, Viewport } from "next";
-import { Cormorant_Garamond, DM_Sans, Pinyon_Script } from "next/font/google";
+import localFont from "next/font/local";
 import { APP_NAME, APP_TAGLINE } from "@kims-planner/core";
 import "./globals.css";
 
-const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-dm-sans", display: "swap" });
-const cormorant = Cormorant_Garamond({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
+// Fonts are self-hosted (latin subset, from Fontsource 5.3.1, SIL OFL — see ./fonts/OFL-*.txt)
+// so builds never download from Google Fonts. next/font/google crashed CI when Google
+// returned font URLs without a file extension.
+const dmSans = localFont({
+  src: "./fonts/dm-sans-latin-wght-normal.woff2",
+  weight: "100 1000",
+  style: "normal",
+  variable: "--font-dm-sans",
+  display: "swap",
+});
+const cormorant = localFont({
+  src: [
+    { path: "./fonts/cormorant-garamond-latin-400-normal.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/cormorant-garamond-latin-500-normal.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/cormorant-garamond-latin-600-normal.woff2", weight: "600", style: "normal" },
+  ],
   variable: "--font-cormorant",
   display: "swap",
 });
 // DES-1: script is for brand moments only (wordmark, month names, empty states).
-const pinyon = Pinyon_Script({
-  subsets: ["latin"],
+const pinyon = localFont({
+  src: "./fonts/pinyon-script-latin-400-normal.woff2",
   weight: "400",
+  style: "normal",
   variable: "--font-pinyon",
   display: "swap",
 });
