@@ -5,15 +5,36 @@ import { Card } from "@/components/ui/card";
 import type { VendorProfile } from "@/lib/vendors";
 
 /** A vendor's profile: business info, description and contact details (VND-2). */
-export function VendorProfileView({ vendor, backHref }: { vendor: VendorProfile; backHref: string }) {
+export function VendorProfileView({
+  vendor,
+  backHref,
+  isAdmin = false,
+}: {
+  vendor: VendorProfile;
+  backHref: string;
+  /** Admins see an Edit link, and a note when the profile is hidden. */
+  isAdmin?: boolean;
+}) {
   const website = safeWebsiteUrl(vendor.website);
   const hasContact = Boolean(vendor.contact_email || vendor.phone || website);
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
-      <Link href={backHref} className="self-start text-sm font-medium text-plum underline underline-offset-4">
-        <span aria-hidden="true">← </span>Back to vendors
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link href={backHref} className="text-sm font-medium text-plum underline underline-offset-4">
+          <span aria-hidden="true">← </span>Back to vendors
+        </Link>
+        {isAdmin && (
+          <Link href={`/app/admin/vendors/${vendor.id}`} className="text-sm font-medium text-plum underline underline-offset-4">
+            Edit vendor
+          </Link>
+        )}
+      </div>
+      {isAdmin && !vendor.is_published && (
+        <p className="rounded-md bg-chablis px-4 py-3 text-sm font-medium text-plum">
+          This profile is hidden from the directory. Only admins can see this page.
+        </p>
+      )}
 
       <Card className="overflow-hidden bg-ivory">
         <LaceBorder />

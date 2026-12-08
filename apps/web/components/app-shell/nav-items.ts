@@ -1,4 +1,4 @@
-export type NavIcon = "home" | "guests" | "budget" | "vendors" | "event" | "account";
+export type NavIcon = "home" | "guests" | "budget" | "vendors" | "event" | "account" | "admin";
 
 export type NavItem = {
   href: string;
@@ -16,11 +16,15 @@ export type NavItem = {
  * Main navigation for the current event. Later slices add Checklist and
  * Calendar here. Without an event, only the pages that don't need one show.
  */
-export function buildNavItems(eventId: string | null): NavItem[] {
+export function buildNavItems(eventId: string | null, options: { isAdmin?: boolean } = {}): NavItem[] {
   const vendors: NavItem = { href: "/app/vendors", label: "Vendors", icon: "vendors" };
   const account: NavItem = { href: "/app/settings/account", label: "Account", icon: "account" };
+  // Admins only (VND-4). On phones it lives in the user menu instead.
+  const admin: NavItem[] = options.isAdmin
+    ? [{ href: "/app/admin/vendors", label: "Vendor admin", icon: "admin", desktopOnly: true }]
+    : [];
   if (!eventId) {
-    return [{ href: "/app", label: "Home", icon: "home", exact: true }, vendors, account];
+    return [{ href: "/app", label: "Home", icon: "home", exact: true }, vendors, account, ...admin];
   }
   const base = `/app/events/${eventId}`;
   return [
@@ -30,5 +34,6 @@ export function buildNavItems(eventId: string | null): NavItem[] {
     vendors,
     { href: `${base}/settings`, label: "Event details", icon: "event" },
     { ...account, desktopOnly: true },
+    ...admin,
   ];
 }

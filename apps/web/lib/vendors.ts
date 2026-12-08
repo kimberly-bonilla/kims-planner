@@ -17,6 +17,7 @@ export type VendorProfile = VendorListItem & {
   contact_email: string | null;
   phone: string | null;
   website: string | null;
+  is_published: boolean;
 };
 
 /**
@@ -50,13 +51,13 @@ export const getVendorCities = cache(async (): Promise<string[]> => {
   return ((data ?? []) as { city: string }[]).map((row) => row.city);
 });
 
-/** A published vendor profile (VND-2), or a 404. Unpublished profiles are hidden by RLS. */
+/** A vendor profile (VND-2), or a 404. RLS hides unpublished profiles from everyone except admins. */
 export const getVendorOr404 = cache(async (vendorId: string): Promise<VendorProfile> => {
   if (!z.uuid().safeParse(vendorId).success) notFound();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("vendors")
-    .select("id, business_name, category, city, description, contact_email, phone, website")
+    .select("id, business_name, category, city, description, contact_email, phone, website, is_published")
     .eq("id", vendorId)
     .maybeSingle<VendorProfile>();
   if (error) throw new Error(`Could not load vendor: ${error.message}`);

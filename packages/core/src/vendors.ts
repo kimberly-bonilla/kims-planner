@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidPhone } from "./guests";
 
 /** VND-1: the ten directory categories, in the order the app shows them. */
 export const VENDOR_CATEGORIES = [
@@ -125,3 +126,103 @@ export function phoneHref(phone: string): string {
   const digits = trimmed.replace(/[^\d]/g, "");
   return `tel:${trimmed.startsWith("+") ? "+" : ""}${digits}`;
 }
+
+// ---------------------------------------------------------------------------
+// Admin vendor form (VND-4, Slice 7)
+// ---------------------------------------------------------------------------
+
+/** What the admin form sends (all text, plus the Published checkbox). */
+export type VendorFormValues = {
+  businessName: string;
+  category: string;
+  city: string;
+  contactEmail: string;
+  phone: string;
+  website: string;
+  description: string;
+  isPublished: boolean;
+};
+
+const optionalVendorText = (max: number, tooLong: string) =>
+  z
+    .string()
+    .trim()
+    .max(max, tooLong)
+    .transform((v) => (v === "" ? null : v));
+
+/** A website needs a scheme, a host with a dot, and no spaces. */
+const WEBSITE = /^https?:\/\/[^\s/?#.]+(?:\.[^\s/?#.]+)+(?:[/?#]\S*)?$/i;
+
+export const vendorSchema = z.object({
+  businessName: z.string().trim().min(1, "Enter the business name.").max(120, "Use 120 characters or fewer."),
+  category: z.enum(VENDOR_CATEGORY_VALUES, { error: "Choose a category." }),
+  city: z.string().trim().min(1, "Enter the city.").max(80, "Use 80 characters or fewer."),
+  contactEmail: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .transform((v) => (v === "" ? null : v))
+    .pipe(z.email("Enter a valid email address.").max(254, "Use 254 characters or fewer.").nullable()),
+  phone: optionalVendorText(40, "Use 40 characters or fewer.").refine(
+    (v) => v === null || isValidPhone(v),
+    "Enter a valid phone number.",
+  ),
+  // "example.com" is accepted and stored as "https://example.com".
+  website: z
+    .string()
+    .trim()
+    .transform((v) => (v === "" ? null : /^https?:\/\//i.test(v) ? v : `https://${v}`))
+    .refine((v) => v === null || (v.length <= 300 && WEBSITE.test(v)), "Enter a website like example.com."),
+  description: optionalVendorText(2000, "Use 2,000 characters or fewer."),
+  isPublished: z.boolean(),
+});
+
+export type VendorInput = z.output<typeof vendorSchema>;
+
+export type VendorRow = {
+  business_name: string;
+  category: VendorCategory;
+  city: string;
+  contact_email: string | null;
+  phone: string | null;
+  website: string | null;
+  description: string | null;
+  is_published: boolean;
+};
+
+export function vendorToRow(v: VendorInput): VendorRow {
+  return {
+    business_name: v.businessName,
+    category: v.category,
+    city: v.city,
+    contact_email: v.contactEmail,
+    phone: v.phone,
+    website: v.website,
+    description: v.description,
+    is_published: v.isPublished,
+  };
+}
+
+export function vendorToFormValues(row: VendorRow): VendorFormValues {
+  return {
+    businessName: row.business_name,
+    category: row.category,
+    city: row.city,
+    contactEmail: row.contact_email ?? "",
+    phone: row.phone ?? "",
+    website: row.website ?? "",
+    description: row.description ?? "",
+    isPublished: row.is_published,
+  };
+}
+
+export const EMPTY_VENDOR_FORM: VendorFormValues = {
+  businessName: "",
+  category: "",
+  city: "",
+  contactEmail: "",
+  phone: "",
+  website: "",
+  description: "",
+  isPublished: true,
+};

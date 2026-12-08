@@ -20,6 +20,11 @@ const optionalText = (max: number, tooLong: string) =>
 /** Digits, spaces and + ( ) - . plus an optional "x"/"ext" extension, with at least 7 digits. */
 const PHONE_CHARS = /^[0-9+().\-\s]*(?:\s*(?:x|ext\.?)\s*[0-9]+)?$/i;
 
+/** Accepted phone formats; shared with vendor profiles (Slice 7). */
+export function isValidPhone(value: string): boolean {
+  return PHONE_CHARS.test(value) && (value.replace(/(?:x|ext\.?)\s*[0-9]+$/i, "").match(/[0-9]/g)?.length ?? 0) >= 7;
+}
+
 export const guestSchema = z.object({
   name: z.string().trim().min(1, "Enter the guest's name.").max(100, "Use 100 characters or fewer."),
   email: z
@@ -29,7 +34,7 @@ export const guestSchema = z.object({
     .transform((v) => (v === "" ? null : v))
     .pipe(z.email("Enter a valid email address.").max(254, "Use 254 characters or fewer.").nullable()),
   phone: optionalText(40, "Use 40 characters or fewer.").refine(
-    (v) => v === null || (PHONE_CHARS.test(v) && (v.replace(/(?:x|ext\.?)\s*[0-9]+$/i, "").match(/[0-9]/g)?.length ?? 0) >= 7),
+    (v) => v === null || isValidPhone(v),
     "Enter a valid phone number.",
   ),
   // New guests default to Pending (GST-3); an empty value means "not chosen".

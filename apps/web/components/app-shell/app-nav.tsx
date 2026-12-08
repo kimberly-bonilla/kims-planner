@@ -27,6 +27,12 @@ const iconPaths: Record<NavIcon, React.ReactNode> = {
       <path d="M10 20v-5h4v5" strokeLinejoin="round" />
     </>
   ),
+  admin: (
+    <>
+      <path d="M12 3 4.5 6v5.5c0 4.4 3.1 8.2 7.5 9.5 4.4-1.3 7.5-5.1 7.5-9.5V6z" strokeLinejoin="round" />
+      <path d="m9 12 2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  ),
   event: (
     <>
       <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
