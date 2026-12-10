@@ -96,7 +96,10 @@ describe.skipIf(!hasLocalSupabase)("notifications (NTF-1, NFR-3)", () => {
   });
 
   it("removes an event's notifications with the event", async () => {
-    await a.client.from("events").delete().eq("id", aEvent);
+    expect(await mine(a)).toHaveLength(2);
+    // Users can't delete events yet (account deletion, Slice 26), so delete it as the server would.
+    const { error } = await adminClient().from("events").delete().eq("id", aEvent);
+    expect(error).toBeNull();
     expect(await mine(a)).toEqual([]);
   });
 });
