@@ -95,4 +95,31 @@ test("notifications: RSVP changes, the bell, opening and marking read (NTF-1)", 
   await page.reload();
   await expect(page.getByTestId("unread-summary")).toHaveText("No unread notifications");
   await expect(page.getByRole("button", { name: "Mark all as read" })).toHaveCount(0);
+
+  // Delete one: gone at once and after a reload.
+  await page.getByRole("button", { name: "Delete: Ben Carter is attending" }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByText("Notification deleted.")).toBeAttached();
+  await page.reload();
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+
+  // "Delete read" asks first and keeps unread ones.
+  await page.goto(`${eventUrl}/guests`);
+  await setRsvp(page, "Ben Carter", "declined");
+  await bell(page).click();
+  await expect(list.getByRole("listitem")).toHaveCount(3);
+  await page.getByRole("button", { name: "Delete read" }).click();
+  const confirm = page.getByRole("dialog", { name: "Delete read notifications?" });
+  await expect(confirm).toContainText("This deletes 2 notifications you've already read.");
+  await expectNoA11yViolations(page);
+  await confirm.getByRole("button", { name: "Delete read" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(list.getByRole("button", { name: /^Unread: Ben Carter declined/ })).toBeVisible();
+  await expect(bell(page)).toHaveAccessibleName("Notifications, 1 unread");
+
+  // Deleting the last one leaves the empty state; the bell clears too.
+  await page.getByRole("button", { name: "Delete: Ben Carter declined" }).click();
+  await expect(page.getByText("You’re all caught up")).toBeVisible();
+  await expect(bell(page)).toHaveAccessibleName("Notifications");
 });
