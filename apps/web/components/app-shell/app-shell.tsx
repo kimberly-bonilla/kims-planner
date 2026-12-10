@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Wordmark } from "@/components/brand/wordmark";
+import { NotificationBell } from "@/components/notifications/notification-bell";
 import { BottomNav, SideNav } from "./app-nav";
 import type { NavItem } from "./nav-items";
 import { UserMenu } from "./user-menu";
@@ -8,10 +9,12 @@ import { UserMenu } from "./user-menu";
 export function AppShell({
   user,
   navItems,
+  unreadCount = 0,
   children,
 }: {
   user: { name: string; email: string; isAdmin?: boolean };
   navItems: NavItem[];
+  unreadCount?: number;
   children: React.ReactNode;
 }) {
   return (
@@ -26,7 +29,10 @@ export function AppShell({
         <Link href="/app" aria-label="Kim's Planner home" className="rounded-md">
           <Wordmark size="sm" />
         </Link>
-        <UserMenu name={user.name} email={user.email} isAdmin={user.isAdmin} />
+        <div className="flex items-center gap-1">
+          <NotificationBell unread={unreadCount} />
+          <UserMenu name={user.name} email={user.email} isAdmin={user.isAdmin} />
+        </div>
       </header>
       <div className="flex flex-1">
         <SideNav items={navItems} />
