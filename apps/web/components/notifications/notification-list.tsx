@@ -87,9 +87,12 @@ export function NotificationList({ notifications, serverNow }: { notifications: 
                   variant="ghost"
                   size="sm"
                   className="my-2 mr-2 h-11 shrink-0 text-xs"
+                  // Starts with the visible text (WCAG 2.5.3). An sr-only span gave
+                  // "Mark read : …" with a stray space in Chromium.
+                  aria-label={`Mark read: ${n.title}`}
                   onClick={() => run({ id: n.id }, () => markNotificationRead(n.id))}
                 >
-                  Mark read<span className="sr-only">: {n.title}</span>
+                  Mark read
                 </Button>
               )}
             </li>

@@ -70,7 +70,8 @@ test("notifications: RSVP changes, the bell, opening and marking read (NTF-1)", 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 
   // Opening it goes to the guest list and marks it read.
-  await list.getByRole("button", { name: /Amara Okafor declined/ }).click();
+  // The notification itself, not its "Mark read: Amara Okafor declined" button.
+  await list.getByRole("button", { name: /^Unread: Amara Okafor declined/ }).click();
   await expect(page).toHaveURL(`${eventUrl}/guests`);
   await expect(bell(page)).toHaveAccessibleName("Notifications");
 
