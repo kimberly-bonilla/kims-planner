@@ -1,5 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { expectNoA11yViolations } from "./a11y";
 import { APP_NAME } from "@kims-planner/core";
 
 test("landing page shows the brand and passes accessibility checks", async ({ page }) => {
@@ -17,8 +17,7 @@ test("landing page shows the brand and passes accessibility checks", async ({ pa
   expect(overflow).toBe(false);
 
   // WCAG 2.1 AA, including colour contrast (NFR-8, DES-2).
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-  expect(results.violations).toEqual([]);
+  await expectNoA11yViolations(page);
 });
 
 test("health endpoint responds", async ({ request }) => {

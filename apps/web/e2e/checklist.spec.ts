@@ -1,16 +1,11 @@
-import AxeBuilder from "@axe-core/playwright";
 import { STARTER_TASKS } from "@kims-planner/core";
 import { expect, test, type Page } from "@playwright/test";
+import { expectNoA11yViolations } from "./a11y";
 
 /** Creates real accounts, so only runs against the local Supabase stack (CI). */
 test.skip(process.env.E2E_SUPABASE !== "local", "Needs the local Supabase stack (E2E_SUPABASE=local)");
 
 const TOTAL = STARTER_TASKS.length;
-
-async function expectNoA11yViolations(page: Page) {
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-  expect(results.violations).toEqual([]);
-}
 
 /** "YYYY-MM-DD" for today + `offset` days, in the browser's time zone. */
 async function browserDate(page: Page, offset: number): Promise<string> {

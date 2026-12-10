@@ -1,16 +1,11 @@
-import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { expectNoA11yViolations } from "./a11y";
 
 /**
  * Sign-up creates real accounts, so it only runs against the local
  * Supabase stack (CI sets E2E_SUPABASE=local). Never the hosted project.
  */
 const localSupabase = process.env.E2E_SUPABASE === "local";
-
-async function expectNoA11yViolations(page: Page) {
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-  expect(results.violations).toEqual([]);
-}
 
 test.describe("signed out", () => {
   test("visiting /app redirects to /login and remembers where you were going", async ({ page }) => {

@@ -1,5 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { expectNoA11yViolations } from "./a11y";
 
 /** Creates real accounts, so only runs against the local Supabase stack (CI). */
 test.skip(process.env.E2E_SUPABASE !== "local", "Needs the local Supabase stack (E2E_SUPABASE=local)");
@@ -60,8 +60,7 @@ test("dashboard shows the countdown and summary cards (DSH-1)", async ({ page },
     expect(Math.abs(budget!.y - guests!.y)).toBeLessThan(2);
   }
 
-  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-  expect(axe.violations).toEqual([]);
+  await expectNoA11yViolations(page);
 
   await changeDate(page, eventUrl, 1);
   await expect(page.getByText("1 day to go")).toBeVisible();
