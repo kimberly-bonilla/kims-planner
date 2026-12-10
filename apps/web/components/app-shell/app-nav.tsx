@@ -33,12 +33,15 @@ const iconPaths: Record<NavIcon, React.ReactNode> = {
       <path d="m9 12 2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
     </>
   ),
-  event: (
+  calendar: (
     <>
       <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
       <path d="M3.5 9.5h17M8 3v4M16 3v4" strokeLinecap="round" />
+      <path d="M8 13.5h.01M12 13.5h.01M16 13.5h.01M8 17h.01M12 17h.01" strokeLinecap="round" strokeWidth="2.2" />
     </>
   ),
+  // Event details: sliders.
+  event: <path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5" strokeLinecap="round" />,
   checklist: (
     <>
       <rect x="4.5" y="3.5" width="15" height="17" rx="2" />
