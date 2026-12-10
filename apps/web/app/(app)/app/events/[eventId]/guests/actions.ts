@@ -32,9 +32,13 @@ function readForm(formData: FormData): GuestFormValues {
   return { name: get("name"), email: get("email"), phone: get("phone"), rsvpStatus: get("rsvpStatus"), notes: get("notes") };
 }
 
-/** Refresh the guest list and the dashboard's RSVP card. */
-function refresh(eventId: string) {
-  revalidatePath(`/app/events/${eventId}`, "layout");
+/**
+ * Refresh the guest list and the dashboard's RSVP card, and the whole signed-in
+ * app when an RSVP changed: the database adds a notification (Slice 12), so
+ * the bell in the top bar needs its new count.
+ */
+function refresh(eventId: string, rsvpMayHaveChanged = false) {
+  revalidatePath(rsvpMayHaveChanged ? "/app" : `/app/events/${eventId}`, "layout");
 }
 
 export async function addGuest(eventId: string, _prev: GuestFormState, formData: FormData): Promise<GuestFormState> {
@@ -79,7 +83,7 @@ export async function updateGuest(
     .maybeSingle();
   if (error || !data) return { status: "error", message: GENERIC, values };
 
-  refresh(eventId);
+  refresh(eventId, true);
   return { status: "saved", message: `${parsed.data.name} was updated.` };
 }
 
@@ -99,7 +103,7 @@ export async function setRsvpStatus(eventId: string, guestId: string, status: Rs
     .maybeSingle();
   if (error || !data) return { ok: false, message: "That RSVP couldn't be saved. Please try again." };
 
-  refresh(eventId);
+  refresh(eventId, true);
   return { ok: true };
 }
 
