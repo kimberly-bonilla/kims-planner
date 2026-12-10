@@ -71,7 +71,6 @@ describe.skipIf(!hasLocalSupabase)("notifications (NTF-1, NFR-3)", () => {
 
     expect((await a.client.from("notifications").update({ title: "Changed" }).eq("id", first.id)).error).not.toBeNull();
     expect((await a.client.from("notifications").update({ user_id: b.id }).eq("id", first.id)).error).not.toBeNull();
-    expect((await a.client.from("notifications").delete().eq("id", first.id)).error).not.toBeNull();
     expect(
       (await a.client.from("notifications").insert({ user_id: a.id, type: "rsvp_update", title: "Fake" })).error,
     ).not.toBeNull();
@@ -93,6 +92,16 @@ describe.skipIf(!hasLocalSupabase)("notifications (NTF-1, NFR-3)", () => {
     expect((await adminClient().rpc("notify_user", args("/app/notifications"))).error).toBeNull();
     expect((await adminClient().rpc("notify_user", args("https://evil.example"))).error).not.toBeNull();
     expect((await mine(b)).map((n) => n.title)).toEqual(["Sweet Layers replied"]);
+  });
+
+  it("lets users delete their own notifications, and only theirs", async () => {
+    const [mineB] = await mine(b);
+    // A can't delete B's: RLS hides it, so nothing is deleted.
+    expect((await a.client.from("notifications").delete().eq("id", mineB!.id).select("id")).data).toEqual([]);
+    expect(await mine(b)).toHaveLength(1);
+    expect((await b.client.from("notifications").delete().eq("id", mineB!.id).select("id")).data).toHaveLength(1);
+    expect(await mine(b)).toEqual([]);
+    expect((await anonClient().from("notifications").delete().neq("id", "00000000-0000-0000-0000-000000000000")).error).not.toBeNull();
   });
 
   it("removes an event's notifications with the event", async () => {

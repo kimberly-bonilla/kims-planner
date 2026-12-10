@@ -64,3 +64,28 @@ export async function openNotification(notificationId: string): Promise<void> {
   refresh();
   redirect(isSafeAppLink(data?.link) ? data.link : "/app/notifications");
 }
+
+export async function deleteNotification(notificationId: string): Promise<SimpleResult> {
+  await requireUser();
+  const failed = { ok: false as const, message: "That notification couldn't be deleted. Please try again." };
+  if (!uuid.safeParse(notificationId).success) return failed;
+
+  const supabase = await createClient();
+  // RLS limits deletes to the user's own notifications.
+  const { data, error } = await supabase.from("notifications").delete().eq("id", notificationId).select("id").maybeSingle();
+  if (error || !data) return failed;
+
+  refresh();
+  return { ok: true, message: "Notification deleted." };
+}
+
+/** Deletes every notification the user has already read. Unread ones are kept. */
+export async function deleteReadNotifications(): Promise<SimpleResult> {
+  await requireUser();
+  const supabase = await createClient();
+  const { error } = await supabase.from("notifications").delete().not("read_at", "is", null);
+  if (error) return { ok: false, message: "Your read notifications couldn't be deleted. Please try again." };
+
+  refresh();
+  return { ok: true, message: "Read notifications deleted." };
+}
