@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { buildStarterTasks, countTasks, sortTasks, type TaskCounts } from "@kims-planner/core";
+import { buildStarterTasks, sortTasks } from "@kims-planner/core";
 import { getEventOr404, type EventRow } from "@/lib/events";
 import { createClient } from "@/lib/supabase/server";
 
@@ -17,7 +17,7 @@ export type Task = {
 /**
  * Adds the starter checklist to an event (CHK-1) if it hasn't had it yet.
  * New events get it in createEvent; events from before Slice 10 get it here,
- * the first time their checklist or dashboard loads. The database function
+ * the first time their checklist, calendar or dashboard loads. The database function
  * only ever adds it once, even if two pages load at the same moment.
  */
 export async function addStarterTasks(eventId: string, eventDate: string): Promise<void> {
@@ -48,15 +48,3 @@ export const getTasks = cache(async (eventId: string): Promise<Task[]> => {
   return sortTasks(data ?? []);
 });
 
-/** Just the progress numbers, for the dashboard (only fetches the done column). */
-export const getTaskCounts = cache(async (eventId: string): Promise<TaskCounts> => {
-  await ensureStarterTasks(await getEventOr404(eventId));
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("tasks")
-    .select("done")
-    .eq("event_id", eventId)
-    .returns<{ done: boolean }[]>();
-  if (error) throw new Error(`Could not load checklist progress: ${error.message}`);
-  return countTasks(data ?? []);
-});

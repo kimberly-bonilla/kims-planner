@@ -1,17 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useOptimistic, useState, useTransition } from "react";
+import { useCallback, useMemo, useOptimistic, useState, useTransition } from "react";
 import {
   countTasks,
   filterTasks,
   formatDueDate,
   isOverdue,
-  localDateString,
   type TaskFilter,
 } from "@kims-planner/core";
 import { addTask, deleteTask, toggleTask, updateTask } from "@/app/(app)/app/events/[eventId]/checklist/actions";
 import { FormMessage } from "@/components/forms/field";
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog";
+import { useToday } from "@/components/use-today";
 import type { Task } from "@/lib/tasks";
 import { cn } from "@/lib/utils";
 import { ProgressBar } from "./progress-bar";
@@ -19,22 +19,6 @@ import { TaskFilters } from "./task-filters";
 import { TaskForm } from "./task-form";
 
 const EMPTY_FORM = { title: "", dueDate: "" };
-
-/**
- * Today's date in the viewer's time zone. The server renders with its own
- * (UTC) date; the browser switches to the local date straight after loading,
- * the same way the dashboard countdown does.
- */
-function useToday(serverToday: string): string {
-  const [today, setToday] = useState(serverToday);
-  useEffect(() => {
-    const update = () => setToday(localDateString(new Date()));
-    update();
-    const timer = window.setInterval(update, 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
-  return today;
-}
 
 /** One checklist row: tick box, title, due date (with an overdue note) and an Edit button. */
 function ChecklistItem({

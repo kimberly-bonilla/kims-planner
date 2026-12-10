@@ -1,16 +1,25 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { eventTypeLabel, formatEventDate, formatMoney, utcDateString, vendorStatusSummary } from "@kims-planner/core";
+import {
+  countTasks,
+  eventTypeLabel,
+  formatEventDate,
+  formatMoney,
+  utcDateString,
+  vendorStatusSummary,
+} from "@kims-planner/core";
 import { LaceBorder } from "@/components/brand/lace-border";
 import { CountdownCard } from "@/components/dashboard/countdown-card";
 import { SummaryCard } from "@/components/dashboard/summary-card";
+import { UpcomingList } from "@/components/dashboard/upcoming-list";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getBudgetSummary } from "@/lib/budget";
+import { getUpcomingAppointments } from "@/lib/calendar";
 import { getEventOr404 } from "@/lib/events";
 import { getRsvpCounts } from "@/lib/guests";
 import { getSavedVendorCounts } from "@/lib/saved-vendors";
-import { getTaskCounts } from "@/lib/tasks";
+import { getTasks } from "@/lib/tasks";
 
 type Params = { params: Promise<{ eventId: string }> };
 
@@ -19,15 +28,18 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   return { title: event.name };
 }
 
-/** Event dashboard (DSH-1 to DSH-3, plus saved vendors and checklist progress). Slice 11 fills Coming up (DSH-4). */
+/** Event dashboard (DSH-1 to DSH-4, plus saved vendors and checklist progress). */
 export default async function EventDashboardPage({ params }: Params) {
   const event = await getEventOr404((await params).eventId);
-  const [rsvp, budget, vendors, tasks] = await Promise.all([
+  const serverToday = utcDateString(new Date());
+  const [rsvp, budget, vendors, taskList, appointments] = await Promise.all([
     getRsvpCounts(event.id),
     getBudgetSummary(event.id),
     getSavedVendorCounts(event.id),
-    getTaskCounts(event.id),
+    getTasks(event.id),
+    getUpcomingAppointments(event.id, serverToday),
   ]);
+  const tasks = countTasks(taskList);
   const vendorsHref = `/app/events/${event.id}/vendors`;
   const guestsHref = `/app/events/${event.id}/guests`;
   const budgetHref = `/app/events/${event.id}/budget`;
@@ -48,7 +60,7 @@ export default async function EventDashboardPage({ params }: Params) {
             {place && <p className="text-sm text-cloak">{place}</p>}
           </div>
 
-          <CountdownCard eventDate={event.event_date} serverToday={utcDateString(new Date())} />
+          <CountdownCard eventDate={event.event_date} serverToday={serverToday} />
 
           <Button asChild variant="outline">
             <Link href={`/app/events/${event.id}/settings`}>Edit event details</Link>
@@ -124,12 +136,7 @@ export default async function EventDashboardPage({ params }: Params) {
           />
         )}
         {/* Two columns wide: its own row on tablets, beside Checklist on laptops, so the grid stays even. */}
-        <SummaryCard
-          title="Coming up"
-          emptyText="Your next tasks and appointments will appear here."
-          comingSoon
-          className="md:col-span-2"
-        />
+        <UpcomingList eventId={event.id} serverToday={serverToday} tasks={taskList} appointments={appointments} />
       </div>
     </div>
   );
