@@ -38,6 +38,9 @@ export default function HomePage() {
               <Link href="/login">Log in</Link>
             </Button>
           </div>
+          <Link href="/pricing" className="text-sm text-plum underline underline-offset-4">
+            See Premium and pricing
+          </Link>
         </div>
         <LaceBorder flip />
       </Card>

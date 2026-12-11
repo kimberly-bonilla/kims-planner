@@ -42,3 +42,22 @@ export function buildNavItems(eventId: string | null, options: { isAdmin?: boole
     ...admin,
   ];
 }
+
+/** What the nav needs to work out the current event in the browser. */
+export type NavContext = {
+  /** The user's events, so a URL can only select one of their own. */
+  eventIds: string[];
+  /** The event picked in the switcher (or the oldest), for pages outside any event. */
+  fallbackEventId: string | null;
+  isAdmin: boolean;
+};
+
+/**
+ * The event whose page is open, else the fallback. Keeps the nav on the event
+ * the user is looking at, e.g. after following a notification to another event.
+ */
+export function currentEventId(pathname: string, nav: Pick<NavContext, "eventIds" | "fallbackEventId">): string | null {
+  const match = /^\/app\/events\/([0-9a-f-]{36})(?:\/|$)/.exec(pathname);
+  const id = match?.[1];
+  return id && nav.eventIds.includes(id) ? id : nav.fallbackEventId;
+}

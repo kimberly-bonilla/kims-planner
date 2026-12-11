@@ -1,6 +1,5 @@
 "use server";
 
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import {
   firstFieldErrors,
@@ -10,6 +9,7 @@ import {
   signUpSchema,
   type FieldErrors,
 } from "@kims-planner/core";
+import { siteOrigin } from "@/lib/site-origin";
 import { createClient } from "@/lib/supabase/server";
 
 export type AuthFormState = {
@@ -19,15 +19,6 @@ export type AuthFormState = {
   /** Echoed back so the form keeps what the user typed (never the password). */
   values?: { displayName?: string; email?: string };
 };
-
-async function siteOrigin() {
-  const h = await headers();
-  const origin = h.get("origin");
-  if (origin) return origin;
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
-  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
-  return `${proto}://${host}`;
-}
 
 export async function signUp(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
   const raw = {

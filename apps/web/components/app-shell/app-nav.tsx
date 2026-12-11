@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import type { NavIcon, NavItem } from "./nav-items";
+import { buildNavItems, currentEventId, type NavContext, type NavIcon, type NavItem } from "./nav-items";
 
 const iconPaths: Record<NavIcon, React.ReactNode> = {
   home: <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" strokeLinejoin="round" />,
@@ -70,9 +70,14 @@ function isActive(pathname: string, item: NavItem) {
   return under(item.href) || (item.alsoActive ?? []).some(under);
 }
 
+function navItemsFor(pathname: string, nav: NavContext): NavItem[] {
+  return buildNavItems(currentEventId(pathname, nav), { isAdmin: nav.isAdmin });
+}
+
 /** Side navigation on laptops. */
-export function SideNav({ items }: { items: NavItem[] }) {
+export function SideNav({ nav }: { nav: NavContext }) {
   const pathname = usePathname();
+  const items = navItemsFor(pathname, nav);
   return (
     <nav aria-label="Main" className="hidden w-56 shrink-0 border-r border-rosy/30 bg-ivory px-3 py-6 md:block">
       <ul className="flex flex-col gap-1">
@@ -100,8 +105,9 @@ export function SideNav({ items }: { items: NavItem[] }) {
 }
 
 /** Bottom tab bar on phones (DES-5: large tap targets). */
-export function BottomNav({ items }: { items: NavItem[] }) {
+export function BottomNav({ nav }: { nav: NavContext }) {
   const pathname = usePathname();
+  const items = navItemsFor(pathname, nav);
   return (
     <nav
       aria-label="Main"

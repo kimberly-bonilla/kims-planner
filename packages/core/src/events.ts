@@ -64,7 +64,7 @@ export const eventSchema = z
 
 export type EventInput = z.output<typeof eventSchema>;
 
-/** Matches public.max_events_for() in the database. Slice 13 adds Premium. */
+/** Matches public.max_events_for() in the database. Premium: PREMIUM_EVENT_LIMIT (premium.ts). */
 export const FREE_PLAN_EVENT_LIMIT = 1;
 
 export function canCreateEvent(existingEventCount: number, limit: number = FREE_PLAN_EVENT_LIMIT): boolean {

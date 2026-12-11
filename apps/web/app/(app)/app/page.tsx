@@ -5,16 +5,16 @@ import { LaceBorder } from "@/components/brand/lace-border";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { requireUser } from "@/lib/auth";
-import { getMyEvents } from "@/lib/events";
+import { getMyEvents, pickCurrentEvent } from "@/lib/events";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
 export default async function AppHomePage() {
   const [user, events] = await Promise.all([requireUser(), getMyEvents()]);
 
-  // Users with an event go straight to it (multi-event switching arrives with Premium).
-  const first = events[0];
-  if (first) redirect(`/app/events/${first.id}`);
+  // Users with an event go straight to it: the one picked in the event switcher, else the oldest.
+  const current = pickCurrentEvent(events, user.activeEventId);
+  if (current) redirect(`/app/events/${current.id}`);
 
   const firstName = user.name.split(/\s+/)[0];
 

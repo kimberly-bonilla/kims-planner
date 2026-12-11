@@ -81,10 +81,12 @@ test("create, view and edit an event; the free plan allows only one", async ({ p
   await expect(page.getByText("Wedding", { exact: true })).toBeVisible();
   await expect(page.getByText("Chateau Garden, Quebec City")).toBeVisible();
 
-  // Free plan: a second event is refused with an upgrade message
+  // Free plan: a second event is refused with an upgrade prompt (PRM-1)
   await page.goto("/app/events/new");
-  await expect(page.getByRole("heading", { name: "You already have an event" })).toBeVisible();
-  await expect(page.getByText(/Upgrade to Premium for unlimited events/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Plan more than one event" })).toBeVisible();
+  await expect(page.getByTestId("upgrade-prompt").getByRole("link", { name: "Try Premium free for 3 days" })).toHaveAttribute("href", "/pricing");
+  await expect(page.getByRole("link", { name: "Go to Jordan & Alex's Wedding" })).toBeVisible();
+  await expectNoA11yViolations(page);
   await expect(page.getByRole("button", { name: "Create event" })).toHaveCount(0);
 });
 

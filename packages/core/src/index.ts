@@ -13,3 +13,4 @@ export * from "./saved-vendors";
 export * from "./checklist";
 export * from "./calendar";
 export * from "./notifications";
+export * from "./premium";
