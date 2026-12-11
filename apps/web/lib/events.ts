@@ -49,3 +49,8 @@ export const getEventOr404 = cache(async (eventId: string): Promise<EventRow> =>
   if (!data) notFound();
   return data;
 });
+
+/** The event the app shows: the one chosen in the event switcher, else the oldest. */
+export function pickCurrentEvent<T extends { id: string }>(events: T[], activeEventId: string | null): T | null {
+  return events.find((e) => e.id === activeEventId) ?? events[0] ?? null;
+}

@@ -254,7 +254,7 @@ pnpm workspaces. `packages/core` has no React or Next imports, so both apps and 
 ## Phase 3 — Premium on the web
 
 ### Slice 13 — Stripe subscription, trial, and Premium gating (PRM-1, PRM-2, INT-1…INT-4, EVT-1, TEC-3)
-**Goal:** User can start a 3-day free trial, pay $8.99/month or $89/year, and immediately create unlimited events; cancelling keeps data but leaves only one event editable.
+**Goal:** User can start a 3-day free trial, pay $9.99/month or $99/year (the same amount in USD or CAD), and immediately create unlimited events; cancelling keeps data but leaves only one event editable.
 
 - **Features:** pricing page; Stripe Checkout (both prices, `trial_period_days: 3`); Customer Portal link in settings; webhook sync; `requirePremium()` guard; `canCreateEvent` now allows unlimited for Premium; event switcher; read-only mode for extra events after cancellation (user picks which event stays editable); upgrade prompt component reused for every premium feature (PRM-1).
 - **Database changes:** `subscriptions (user_id PK, source text check in ('stripe','revenuecat'), stripe_customer_id, stripe_subscription_id, revenuecat_app_user_id null, status text, price_interval text, trial_end, current_period_end, updated_at)`; RLS: user selects own row, no client writes; `profiles.active_event_id` (the editable event when not Premium); `webhook_events (id text PK, source, received_at, processed_at, error)` for idempotency and visible failures (NFR-7); helper SQL function `is_event_editable(event_id)` used by write policies on event child tables.
@@ -531,7 +531,7 @@ Slices 5, 6–7 and 10 can be done in any order after their dependencies; everyt
 5. **Vendor → budget category mapping:** fixed table in Core (bakers → Cake, florists → Flowers, photographers → Photography, caterers → Catering, venues → Venue, djs → Entertainment, makeup artists / hairstylists → Beauty, decorators → Decor, transportation → Transportation).
 6. **Currency:** CAD and USD. Default set in account settings, chosen per event, amounts stored as `numeric(12,2)`, no conversion between currencies (Slices 2 and 5).
 
-**Still open (doesn't block early slices):** the subscription price is $8.99/$89 USD in the PRD. Decide before Slice 13 whether Canadian customers also get CAD Stripe prices (one extra Stripe price per interval; app stores localise prices on their own).
+**Still open (doesn't block early slices):** the subscription price was $8.99/$89 USD in the PRD (changed to $9.99/$99 on Dec 11, 2026). Decide before Slice 13 whether Canadian customers also get CAD Stripe prices (one extra Stripe price per interval; app stores localise prices on their own).
 
 ## Verification (how to test the plan as it's built)
 

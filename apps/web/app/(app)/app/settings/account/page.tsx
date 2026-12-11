@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { AccountSettingsForm } from "@/components/settings/account-settings-form";
 import { Card } from "@/components/ui/card";
 import { requireUser } from "@/lib/auth";
@@ -17,6 +18,11 @@ export default async function AccountSettingsPage() {
           initialValues={{ displayName: user.name, defaultCurrency: user.defaultCurrency }}
         />
       </Card>
+      <p className="text-sm text-plum">
+        <Link href="/app/settings/billing" className="underline underline-offset-4">
+          Plan &amp; billing
+        </Link>
+      </p>
     </div>
   );
 }

@@ -6,12 +6,14 @@ import { z } from "zod";
 import {
   EVENT_LIMIT_MESSAGE,
   canCreateEvent,
+  eventLimitFor,
   eventSchema,
   eventToRow,
   firstFieldErrors,
   type FieldErrors,
 } from "@kims-planner/core";
 import { requireUser } from "@/lib/auth";
+import { getIsPremium } from "@/lib/billing/premium";
 import { createClient } from "@/lib/supabase/server";
 import { addStarterTasks } from "@/lib/tasks";
 
@@ -48,7 +50,7 @@ function readForm(formData: FormData): EventFormValues {
 const GENERIC_ERROR = "Something went wrong saving your event. Please try again.";
 
 export async function createEvent(_prev: EventFormState, formData: FormData): Promise<EventFormState> {
-  await requireUser();
+  const user = await requireUser();
   const values = readForm(formData);
 
   const parsed = eventSchema.safeParse(values);
@@ -58,7 +60,7 @@ export async function createEvent(_prev: EventFormState, formData: FormData): Pr
 
   // Friendly early check. The database trigger enforces the same limit for real.
   const { count } = await supabase.from("events").select("id", { count: "exact", head: true });
-  if (!canCreateEvent(count ?? 0)) return { status: "error", message: EVENT_LIMIT_MESSAGE, values };
+  if (!canCreateEvent(count ?? 0, eventLimitFor(await getIsPremium()))) return { status: "error", message: EVENT_LIMIT_MESSAGE, values };
 
   const { data, error } = await supabase.from("events").insert(eventToRow(parsed.data)).select("id").single();
 
@@ -70,6 +72,9 @@ export async function createEvent(_prev: EventFormState, formData: FormData): Pr
   // Every new event starts with the starter checklist (CHK-1). If this fails,
   // the checklist page adds it on first visit instead.
   await addStarterTasks(data.id, parsed.data.eventDate);
+
+  // The new event becomes the one the app opens.
+  await supabase.from("profiles").update({ active_event_id: data.id }).eq("id", user.id);
 
   revalidatePath("/app", "layout");
   redirect(`/app/events/${data.id}`);
@@ -114,4 +119,19 @@ export async function updateEvent(
       currency: saved.currency,
     },
   };
+}
+
+/** Event switcher: open another of the user's events and remember it. */
+export async function setActiveEvent(formData: FormData) {
+  const user = await requireUser();
+  const eventId = String(formData.get("eventId") ?? "");
+  if (!z.uuid().safeParse(eventId).success) redirect("/app");
+
+  const supabase = await createClient();
+  // A database trigger refuses an event that isn't this user's.
+  const { error } = await supabase.from("profiles").update({ active_event_id: eventId }).eq("id", user.id);
+  if (error) redirect("/app");
+
+  revalidatePath("/app", "layout");
+  redirect(`/app/events/${eventId}`);
 }

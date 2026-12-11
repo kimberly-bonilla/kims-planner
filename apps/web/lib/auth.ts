@@ -17,7 +17,7 @@ export const requireUser = cache(async () => {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("display_name, default_currency")
+    .select("display_name, default_currency, active_event_id")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -28,6 +28,8 @@ export const requireUser = cache(async () => {
     email: user.email ?? "",
     name: profile?.display_name ?? (user.user_metadata?.display_name as string | undefined) ?? "",
     defaultCurrency,
+    /** The event the app opens (event switcher). May point at nothing; see pickCurrentEvent. */
+    activeEventId: (profile?.active_event_id as string | null | undefined) ?? null,
   };
 });
 

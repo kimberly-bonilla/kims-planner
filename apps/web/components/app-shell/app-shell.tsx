@@ -2,19 +2,22 @@ import Link from "next/link";
 import { Wordmark } from "@/components/brand/wordmark";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { BottomNav, SideNav } from "./app-nav";
-import type { NavItem } from "./nav-items";
+import type { NavContext } from "./nav-items";
 import { UserMenu } from "./user-menu";
 
 /** Signed-in layout: top bar, side nav on laptops, bottom tabs on phones. */
 export function AppShell({
   user,
-  navItems,
+  nav,
   unreadCount = 0,
+  eventSwitcher,
   children,
 }: {
-  user: { name: string; email: string; isAdmin?: boolean };
-  navItems: NavItem[];
+  user: { name: string; email: string; isAdmin?: boolean; isPremium?: boolean };
+  nav: NavContext;
   unreadCount?: number;
+  /** Shown above every page when the user has more than one event. */
+  eventSwitcher?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
@@ -31,17 +34,18 @@ export function AppShell({
         </Link>
         <div className="flex items-center gap-1">
           <NotificationBell unread={unreadCount} />
-          <UserMenu name={user.name} email={user.email} isAdmin={user.isAdmin} />
+          <UserMenu name={user.name} email={user.email} isAdmin={user.isAdmin} isPremium={user.isPremium} />
         </div>
       </header>
       <div className="flex flex-1">
-        <SideNav items={navItems} />
+        <SideNav nav={nav} />
         {/* min-w-0: without it a wide child (e.g. a table) stretches this flex item past the screen. */}
         <main id="main" className="min-w-0 flex-1 px-4 pb-24 pt-6 md:px-8 md:pb-10">
+          {eventSwitcher && <div className="mb-6">{eventSwitcher}</div>}
           {children}
         </main>
       </div>
-      <BottomNav items={navItems} />
+      <BottomNav nav={nav} />
     </div>
   );
 }

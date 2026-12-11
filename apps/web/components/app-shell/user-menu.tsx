@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { PremiumBadge } from "@/components/premium/premium-badge";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { logOut } from "@/app/(auth)/actions";
@@ -15,7 +16,17 @@ const itemClass = "flex h-11 w-full items-center rounded-md px-3 text-left text-
  * - on a click or tap outside it,
  * - on Escape, returning focus to the menu button.
  */
-export function UserMenu({ name, email, isAdmin = false }: { name: string; email: string; isAdmin?: boolean }) {
+export function UserMenu({
+  name,
+  email,
+  isAdmin = false,
+  isPremium = false,
+}: {
+  name: string;
+  email: string;
+  isAdmin?: boolean;
+  isPremium?: boolean;
+}) {
   const initial = (name || email).trim().charAt(0).toUpperCase() || "?";
   const menuRef = useRef<HTMLDetailsElement>(null);
   const pathname = usePathname();
@@ -60,9 +71,13 @@ export function UserMenu({ name, email, isAdmin = false }: { name: string; email
         <div className="px-3 py-2">
           <p className="truncate text-sm font-medium text-plum">{name || "Your account"}</p>
           <p className="truncate text-xs text-cloak">{email}</p>
+          {isPremium && <PremiumBadge className="mt-2" />}
         </div>
         <Link href="/app/settings/account" className={itemClass} onClick={close}>
           Account settings
+        </Link>
+        <Link href="/app/settings/billing" className={itemClass} onClick={close}>
+          Plan &amp; billing
         </Link>
         {isAdmin && (
           <Link href="/app/admin/vendors" className={itemClass} onClick={close}>
