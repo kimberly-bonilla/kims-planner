@@ -141,6 +141,8 @@ test.describe("Premium account", () => {
     await page.goto(`${showerUrl}/guests`);
     await page.getByText("Edit this event instead").click();
     await page.getByRole("button", { name: "Edit Priya's shower" }).click();
+    // Back on the same page, now editable
+    await expect(page).toHaveURL(`${showerUrl}/guests`);
     await expect(page.getByRole("button", { name: "Add guest" })).toBeVisible();
     await expect(page.getByTestId("read-only-banner")).toHaveCount(0);
 
