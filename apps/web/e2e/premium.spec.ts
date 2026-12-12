@@ -91,6 +91,11 @@ test.describe("Premium account", () => {
     await expect(page.getByText(/Your trial ends on/)).toBeVisible();
     await expectNoA11yViolations(page);
 
+    // Premium users can find "New event" from any page, before a second event exists
+    await page.goto(weddingUrl);
+    await page.getByRole("link", { name: "New event", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Create another event" })).toBeVisible();
+
     // Unlimited events and the switcher
     const showerUrl = await createEvent(page, "Priya's shower");
     const switcher = page.getByLabel("Event", { exact: true });

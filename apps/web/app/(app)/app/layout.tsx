@@ -23,7 +23,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       nav={{ eventIds: events.map((e) => e.id), fallbackEventId: current?.id ?? null, isAdmin: admin }}
       unreadCount={unreadCount}
       eventSwitcher={
-        current && events.length > 1 ? (
+        current && (events.length > 1 || premium) ? (
           <EventSwitcher events={events.map((e) => ({ id: e.id, name: e.name }))} fallbackEventId={current.id} />
         ) : null
       }
