@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { KEPT_EVENT_CHANGE_DAYS } from "@kims-planner/core";
 import { chooseKeptEvent } from "@/app/(app)/app/events/actions";
+import { CurrentPathInput } from "@/components/forms/current-path-input";
 import { Button } from "@/components/ui/button";
 
 const longDate = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
@@ -9,7 +10,7 @@ const longDate = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric
  * Shown on every page of a read-only event (Slice 13b): what happened, which
  * event can still be edited, and the two ways out (Premium, or editing this
  * event instead). Switching asks first, with a native disclosure, so it works
- * without JavaScript.
+ * without JavaScript, and returns to the same page.
  */
 export function ReadOnlyBanner({
   eventId,
@@ -64,7 +65,8 @@ export function ReadOnlyBanner({
                 {KEPT_EVENT_CHANGE_DAYS} days.
               </p>
               <input type="hidden" name="eventId" value={eventId} />
-              <input type="hidden" name="returnTo" value={`/app/events/${eventId}`} />
+              {/* Stay on the page they were on (Guests, Budget…) after switching. */}
+              <CurrentPathInput name="returnTo" fallback={`/app/events/${eventId}`} />
               <Button type="submit" className="self-start">
                 Edit {eventName}
               </Button>
