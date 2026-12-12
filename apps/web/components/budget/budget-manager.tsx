@@ -11,6 +11,7 @@ import {
   renameCategory,
   updateExpense,
 } from "@/app/(app)/app/events/[eventId]/budget/actions";
+import { useEventReadOnly } from "@/components/events/event-read-only";
 import { FormMessage } from "@/components/forms/field";
 import { Button } from "@/components/ui/button";
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog";
@@ -130,6 +131,7 @@ export function BudgetManager({
   categories: BudgetCategory[];
   expenses: Expense[];
 }) {
+  const readOnly = useEventReadOnly();
   const [dialog, setDialog] = useState<DialogState>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [announcement, setAnnouncement] = useState("");
@@ -174,7 +176,7 @@ export function BudgetManager({
       <BudgetSummary estimated={totals.estimated} actual={totals.actual} difference={totals.difference} currency={currency} />
 
       <NeedsPriceBanner
-        items={needsPrice}
+        items={readOnly ? [] : needsPrice}
         categoryName={categoryName}
         onAddPrice={(expense) => setDialog({ kind: "edit-expense", expense })}
       />
@@ -188,24 +190,30 @@ export function BudgetManager({
         <div className="flex flex-col items-center gap-3 rounded-lg border border-rosy/40 bg-white px-6 py-12 text-center">
           <p className="font-script text-4xl text-plum">Plan your spending</p>
           <p className="max-w-md text-sm text-cloak">
-            Start with the usual categories ({SUGGESTED_CATEGORIES.join(", ")}) or add your own.
+            {readOnly
+              ? "This event has no budget categories."
+              : `Start with the usual categories (${SUGGESTED_CATEGORIES.join(", ")}) or add your own.`}
           </p>
-          <div className="mt-2 flex flex-col gap-3 sm:flex-row">
-            <Button onClick={addSuggested} disabled={suggesting}>
-              {suggesting ? "Adding…" : "Add suggested categories"}
-            </Button>
-            <Button variant="outline" onClick={() => setDialog({ kind: "add-category" })}>
-              Add your own category
-            </Button>
-          </div>
+          {!readOnly && (
+            <div className="mt-2 flex flex-col gap-3 sm:flex-row">
+              <Button onClick={addSuggested} disabled={suggesting}>
+                {suggesting ? "Adding…" : "Add suggested categories"}
+              </Button>
+              <Button variant="outline" onClick={() => setDialog({ kind: "add-category" })}>
+                Add your own category
+              </Button>
+            </div>
+          )}
         </div>
       ) : (
         <>
-          <div className="flex justify-end">
-            <Button variant="outline" onClick={() => setDialog({ kind: "add-category" })}>
-              Add category
-            </Button>
-          </div>
+          {!readOnly && (
+            <div className="flex justify-end">
+              <Button variant="outline" onClick={() => setDialog({ kind: "add-category" })}>
+                Add category
+              </Button>
+            </div>
+          )}
 
           {categories.map((category) => {
             const items = expensesByCategory.get(category.id) ?? [];
@@ -253,14 +261,16 @@ export function BudgetManager({
                     </span>
                     <span className="text-cloak">Actual</span> {formatMoney(sub.actual, currency)}
                   </p>
-                  <div className="order-2 flex shrink-0 items-center sm:order-3">
-                    <IconButton label={`Rename ${category.name}`} onClick={() => setDialog({ kind: "rename-category", category })} path={pencil} />
-                    <IconButton
-                      label={`Delete ${category.name} category`}
-                      onClick={() => setDialog({ kind: "delete-category", category, count: items.length })}
-                      path={trash}
-                    />
-                  </div>
+                  {!readOnly && (
+                    <div className="order-2 flex shrink-0 items-center sm:order-3">
+                      <IconButton label={`Rename ${category.name}`} onClick={() => setDialog({ kind: "rename-category", category })} path={pencil} />
+                      <IconButton
+                        label={`Delete ${category.name} category`}
+                        onClick={() => setDialog({ kind: "delete-category", category, count: items.length })}
+                        path={trash}
+                      />
+                    </div>
+                  )}
                 </div>
 
                 <div id={panelId} hidden={!isOpen} className="border-t border-rosy/30">
@@ -297,7 +307,7 @@ export function BudgetManager({
                             >
                               <th scope="row" className="px-3 py-2 align-middle font-normal sm:px-4">
                                 <span className="block text-plum">{e.description}</span>
-                                {e.needs_price_from && (
+                                {e.needs_price_from && !readOnly && (
                                   <span className="block text-sm font-medium text-plum">
                                     Add the price you agreed with {e.needs_price_from}
                                   </span>
@@ -317,7 +327,9 @@ export function BudgetManager({
                               </td>
                               <td className="px-2 py-2 align-middle">
                                 <div className="flex justify-end">
-                                  <IconButton label={`Edit ${e.description}`} onClick={() => setDialog({ kind: "edit-expense", expense: e })} path={pencil} />
+                                  {!readOnly && (
+                                    <IconButton label={`Edit ${e.description}`} onClick={() => setDialog({ kind: "edit-expense", expense: e })} path={pencil} />
+                                  )}
                                 </div>
                               </td>
                             </tr>
@@ -326,12 +338,14 @@ export function BudgetManager({
                       </table>
                     </div>
                   )}
-                  <div className="border-t border-rosy/30 px-3 py-2 sm:px-4">
-                    <Button variant="ghost" size="sm" className="h-11" onClick={() => setDialog({ kind: "add-expense", category })}>
-                      + Add expense
-                      <span className="sr-only"> to {category.name}</span>
-                    </Button>
-                  </div>
+                  {!readOnly && (
+                    <div className="border-t border-rosy/30 px-3 py-2 sm:px-4">
+                      <Button variant="ghost" size="sm" className="h-11" onClick={() => setDialog({ kind: "add-expense", category })}>
+                        + Add expense
+                        <span className="sr-only"> to {category.name}</span>
+                      </Button>
+                    </div>
+                  )}
                 </div>
               </section>
             );

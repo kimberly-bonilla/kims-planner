@@ -12,6 +12,7 @@ import {
   type VendorStatus,
 } from "@kims-planner/core";
 import { requireUser } from "@/lib/auth";
+import { READ_ONLY_EVENT_MESSAGE, isEventReadOnly } from "@/lib/event-access";
 import type { SimpleResult } from "@/lib/form-state";
 import { createClient } from "@/lib/supabase/server";
 
@@ -29,6 +30,7 @@ export async function saveVendor(eventId: string, vendorId: string): Promise<Sim
   await requireUser();
   const failed = { ok: false, message: "That vendor couldn't be saved. Please try again." } as const;
   if (!uuid.safeParse(eventId).success || !uuid.safeParse(vendorId).success) return failed;
+  if (await isEventReadOnly(eventId)) return { ok: false, message: READ_ONLY_EVENT_MESSAGE };
 
   const supabase = await createClient();
   // RLS checks the event is the user's and the vendor is in the directory.
@@ -45,6 +47,7 @@ export async function unsaveVendor(eventId: string, vendorId: string): Promise<S
   await requireUser();
   const failed = { ok: false, message: "That vendor couldn't be removed. Please try again." } as const;
   if (!uuid.safeParse(eventId).success || !uuid.safeParse(vendorId).success) return failed;
+  if (await isEventReadOnly(eventId)) return { ok: false, message: READ_ONLY_EVENT_MESSAGE };
 
   const supabase = await createClient();
   const { error } = await supabase.from("saved_vendors").delete().eq("event_id", eventId).eq("vendor_id", vendorId);
@@ -59,6 +62,7 @@ export async function removeSavedVendor(eventId: string, savedVendorId: string):
   await requireUser();
   const failed = { ok: false, message: "That vendor couldn't be removed. Please try again." } as const;
   if (!uuid.safeParse(eventId).success || !uuid.safeParse(savedVendorId).success) return failed;
+  if (await isEventReadOnly(eventId)) return { ok: false, message: READ_ONLY_EVENT_MESSAGE };
 
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -83,6 +87,7 @@ export async function setSavedVendorStatus(
   await requireUser();
   const failed = { ok: false, message: "That status couldn't be saved. Please try again." } as const;
   if (!uuid.safeParse(eventId).success || !uuid.safeParse(savedVendorId).success || !isVendorStatus(status)) return failed;
+  if (await isEventReadOnly(eventId)) return { ok: false, message: READ_ONLY_EVENT_MESSAGE };
   if (status === "confirmed") return failed;
 
   const supabase = await createClient();
@@ -110,6 +115,7 @@ export async function confirmVendor(eventId: string, savedVendorId: string, crea
   await requireUser();
   const failed = { ok: false, message: "That vendor couldn't be confirmed. Please try again." } as const;
   if (!uuid.safeParse(eventId).success || !uuid.safeParse(savedVendorId).success) return failed;
+  if (await isEventReadOnly(eventId)) return { ok: false, message: READ_ONLY_EVENT_MESSAGE };
 
   const supabase = await createClient();
   // The vendor's category decides the budget category (bakers → Cake). It's read

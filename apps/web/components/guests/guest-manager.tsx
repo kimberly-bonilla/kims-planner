@@ -10,6 +10,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import type { Guest } from "@/lib/guests";
 import { GuestForm } from "./guest-form";
+import { useEventReadOnly } from "@/components/events/event-read-only";
 import { RsvpPill } from "./rsvp-pill";
 import { RsvpTotals } from "./rsvp-totals";
 
@@ -34,6 +35,7 @@ function IconButton({ label, onClick, children }: { label: string; onClick: () =
 
 /** Guest list with RSVP totals, search, inline RSVP changes and add/edit/delete (GST-1 to GST-4). */
 export function GuestManager({ eventId, guests }: { eventId: string; guests: Guest[] }) {
+  const readOnly = useEventReadOnly();
   const [query, setQuery] = useState("");
   const [dialog, setDialog] = useState<DialogState>(null);
   // Announced to screen readers (polite) and shown briefly: "Amara was added."
@@ -82,7 +84,7 @@ export function GuestManager({ eventId, guests }: { eventId: string; guests: Gue
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        <Button onClick={() => setDialog({ mode: "add" })}>Add guest</Button>
+        {!readOnly && <Button onClick={() => setDialog({ mode: "add" })}>Add guest</Button>}
       </div>
 
       <p role="status" aria-live="polite" className="sr-only">
@@ -93,7 +95,9 @@ export function GuestManager({ eventId, guests }: { eventId: string; guests: Gue
       {guests.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-lg border border-rosy/40 bg-white px-6 py-12 text-center">
           <p className="font-script text-4xl text-plum">Who&rsquo;s coming?</p>
-          <p className="max-w-sm text-sm text-cloak">Add your first guest to start tracking RSVPs.</p>
+          <p className="max-w-sm text-sm text-cloak">
+            {readOnly ? "This event has no guests." : "Add your first guest to start tracking RSVPs."}
+          </p>
         </div>
       ) : visible.length === 0 ? (
         <p className="rounded-lg border border-rosy/40 bg-white px-6 py-8 text-center text-sm text-cloak">
@@ -141,7 +145,12 @@ export function GuestManager({ eventId, guests }: { eventId: string; guests: Gue
                     )}
                   </th>
                   <td className="px-2 py-2 align-middle">
-                    <RsvpPill guestName={g.name} status={g.rsvp_status} onChange={(s) => changeRsvp(g, s)} />
+                    <RsvpPill
+                      guestName={g.name}
+                      status={g.rsvp_status}
+                      onChange={(s) => changeRsvp(g, s)}
+                      readOnly={readOnly}
+                    />
                   </td>
                   <td className="hidden max-w-56 truncate px-4 py-2 align-middle text-plum md:table-cell">{g.email}</td>
                   <td className="hidden whitespace-nowrap px-4 py-2 align-middle text-plum lg:table-cell">{g.phone}</td>
@@ -149,9 +158,11 @@ export function GuestManager({ eventId, guests }: { eventId: string; guests: Gue
                   <td className="px-2 py-2 align-middle">
                     {/* One action per row keeps the table phone-width; Delete lives in the edit dialog. */}
                     <div className="flex justify-end">
-                      <IconButton label={`Edit ${g.name}`} onClick={() => setDialog({ mode: "edit", guest: g })}>
-                        <path d="M4 20h4L19 9l-4-4L4 16v4Z" strokeLinejoin="round" />
-                      </IconButton>
+                      {!readOnly && (
+                        <IconButton label={`Edit ${g.name}`} onClick={() => setDialog({ mode: "edit", guest: g })}>
+                          <path d="M4 20h4L19 9l-4-4L4 16v4Z" strokeLinejoin="round" />
+                        </IconButton>
+                      )}
                     </div>
                   </td>
                 </tr>

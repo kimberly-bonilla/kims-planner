@@ -138,3 +138,36 @@ export function subscriptionUpdateFromStripe(sub: StripeSubscriptionLike): Subsc
     cancelAtPeriodEnd: Boolean(sub.cancel_at_period_end || sub.cancel_at),
   };
 }
+
+// ---------------------------------------------------------------------------
+// Read-only events after Premium ends (Slice 13b)
+// ---------------------------------------------------------------------------
+
+/** How often a user without Premium can choose a different event to keep editing. */
+export const KEPT_EVENT_CHANGE_DAYS = 30;
+
+/** Shown when a change is refused because the event is read-only. */
+export const READ_ONLY_EVENT_MESSAGE =
+  "This event is read-only on the free plan. Get Premium again, or choose it as the event you keep editing.";
+
+/**
+ * Whether the signed-in user can change an event: with Premium every event,
+ * otherwise only the kept one. Matches public.is_event_editable, which
+ * enforces it in the database.
+ */
+export function canEditEvent(eventId: string, access: { premium: boolean; keptEventId: string | null }): boolean {
+  return access.premium || access.keptEventId === eventId;
+}
+
+/**
+ * When the user may choose a different kept event, or null if they can now.
+ * chosenAt is null when they never chose (an automatic default doesn't count).
+ * Matches the 30-day rule in public.choose_kept_event.
+ */
+export function keptEventChangeAvailableOn(chosenAt: string | Date | null, now: Date): Date | null {
+  if (!chosenAt) return null;
+  const chosen = new Date(chosenAt);
+  if (Number.isNaN(chosen.getTime())) return null;
+  const available = new Date(chosen.getTime() + KEPT_EVENT_CHANGE_DAYS * 86_400_000);
+  return available > now ? available : null;
+}

@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getBudgetSummary } from "@/lib/budget";
 import { getUpcomingAppointments } from "@/lib/calendar";
+import { getEventAccess } from "@/lib/event-access";
 import { getEventOr404 } from "@/lib/events";
 import { getRsvpCounts } from "@/lib/guests";
 import { getSavedVendorCounts } from "@/lib/saved-vendors";
@@ -32,12 +33,13 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 export default async function EventDashboardPage({ params }: Params) {
   const event = await getEventOr404((await params).eventId);
   const serverToday = utcDateString(new Date());
-  const [rsvp, budget, vendors, taskList, appointments] = await Promise.all([
+  const [rsvp, budget, vendors, taskList, appointments, access] = await Promise.all([
     getRsvpCounts(event.id),
     getBudgetSummary(event.id),
     getSavedVendorCounts(event.id),
     getTasks(event.id),
     getUpcomingAppointments(event.id, serverToday),
+    getEventAccess(event.id),
   ]);
   const tasks = countTasks(taskList);
   const vendorsHref = `/app/events/${event.id}/vendors`;
@@ -63,7 +65,7 @@ export default async function EventDashboardPage({ params }: Params) {
           <CountdownCard eventDate={event.event_date} serverToday={serverToday} />
 
           <Button asChild variant="outline">
-            <Link href={`/app/events/${event.id}/settings`}>Edit event details</Link>
+            <Link href={`/app/events/${event.id}/settings`}>{access.editable ? "Edit event details" : "View event details"}</Link>
           </Button>
         </div>
         <LaceBorder flip />

@@ -11,6 +11,7 @@ import {
   type RsvpStatus,
 } from "@kims-planner/core";
 import { requireUser } from "@/lib/auth";
+import { READ_ONLY_EVENT_MESSAGE, isEventReadOnly } from "@/lib/event-access";
 import { createClient } from "@/lib/supabase/server";
 
 export type GuestFormValues = { name: string; email: string; phone: string; rsvpStatus: string; notes: string };
@@ -45,6 +46,7 @@ export async function addGuest(eventId: string, _prev: GuestFormState, formData:
   await requireUser();
   const values = readForm(formData);
   if (!uuid.safeParse(eventId).success) return { status: "error", message: GENERIC, values };
+  if (await isEventReadOnly(eventId)) return { status: "error", message: READ_ONLY_EVENT_MESSAGE, values };
 
   const parsed = guestSchema.safeParse(values);
   if (!parsed.success) return { status: "error", fieldErrors: firstFieldErrors(parsed.error), values };
@@ -69,6 +71,7 @@ export async function updateGuest(
   if (!uuid.safeParse(eventId).success || !uuid.safeParse(guestId).success) {
     return { status: "error", message: GENERIC, values };
   }
+  if (await isEventReadOnly(eventId)) return { status: "error", message: READ_ONLY_EVENT_MESSAGE, values };
 
   const parsed = guestSchema.safeParse(values);
   if (!parsed.success) return { status: "error", fieldErrors: firstFieldErrors(parsed.error), values };
@@ -92,6 +95,7 @@ export async function setRsvpStatus(eventId: string, guestId: string, status: Rs
   if (!uuid.safeParse(eventId).success || !uuid.safeParse(guestId).success || !RSVP_STATUSES.includes(status)) {
     return { ok: false, message: "That RSVP couldn't be saved. Please try again." };
   }
+  if (await isEventReadOnly(eventId)) return { ok: false, message: READ_ONLY_EVENT_MESSAGE };
 
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -112,6 +116,7 @@ export async function deleteGuest(eventId: string, guestId: string): Promise<Sim
   if (!uuid.safeParse(eventId).success || !uuid.safeParse(guestId).success) {
     return { ok: false, message: "That guest couldn't be deleted. Please try again." };
   }
+  if (await isEventReadOnly(eventId)) return { ok: false, message: READ_ONLY_EVENT_MESSAGE };
 
   const supabase = await createClient();
   const { data, error } = await supabase

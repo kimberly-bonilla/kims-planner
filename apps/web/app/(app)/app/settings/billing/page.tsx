@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
+  KEPT_EVENT_CHANGE_DAYS,
   formatEventDate,
   formatPlanPrice,
   isCurrency,
@@ -12,9 +13,13 @@ import { PremiumBadge } from "@/components/premium/premium-badge";
 import { UpgradePrompt } from "@/components/premium/upgrade-prompt";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Select } from "@/components/ui/select";
 import { requireUser } from "@/lib/auth";
 import { getMySubscription } from "@/lib/billing/premium";
 import { isBillingEnabled } from "@/lib/billing/stripe";
+import { getEventAccess } from "@/lib/event-access";
+import { getMyEvents } from "@/lib/events";
+import { chooseKeptEvent } from "../../events/actions";
 import { openCustomerPortal } from "./actions";
 
 export const metadata: Metadata = { title: "Plan & billing" };
@@ -36,7 +41,7 @@ function describe(summary: PlanSummary): { heading: string; detail: string } {
 }
 
 export default async function BillingPage({ searchParams }: { searchParams: Promise<{ checkout?: string; billing?: string }> }) {
-  const [, subscription, params] = await Promise.all([requireUser(), getMySubscription(), searchParams]);
+  const [, subscription, params, events] = await Promise.all([requireUser(), getMySubscription(), searchParams, getMyEvents()]);
   const summary = summarizePlan(subscription, new Date());
   const { heading, detail } = describe(summary);
   const billingEnabled = isBillingEnabled();
@@ -44,6 +49,12 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
     subscription && isCurrency(subscription.currency) && subscription.price_interval
       ? `${formatPlanPrice(subscription.currency, parseBillingInterval(subscription.price_interval))} / ${subscription.price_interval}`
       : null;
+  // Which event stays editable without Premium (Slice 13b): shown once it
+  // matters, on the free plan or after cancelling, to anyone with several events.
+  const showKept = events.length > 1 && (summary.plan === "free" || summary.plan === "canceling");
+  const access = showKept && events[0] ? await getEventAccess(events[0].id) : null;
+  const keptEvent = access ? events.find((e) => e.id === access.keptEventId) : undefined;
+  const changeOn = access?.changeAvailableOn ?? null;
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-6">
@@ -85,6 +96,45 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
           </form>
         )}
       </Card>
+
+      {showKept && (
+        <Card className="flex flex-col gap-3 bg-ivory p-6 sm:p-8" data-testid="kept-event">
+          <h2 className="font-serif text-2xl text-plum">Event you can edit</h2>
+          <p className="text-sm text-plum">
+            {summary.plan === "free"
+              ? "Without Premium you can edit one event. Your other events are read-only, and nothing is deleted."
+              : "When Premium ends you can edit one event. Your other events become read-only, and nothing is deleted."}
+          </p>
+          {changeOn ? (
+            <>
+              <p className="text-sm text-plum">
+                <span className="font-medium">{keptEvent?.name ?? "Your chosen event"}</span>
+              </p>
+              <p className="text-sm text-cloak">You can choose a different event on {formatEventDate(changeOn.toISOString().slice(0, 10))}.</p>
+            </>
+          ) : (
+            <form action={chooseKeptEvent} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <label htmlFor="kept-event" className="text-sm font-medium text-plum">
+                  Event to keep editing
+                </label>
+                <Select id="kept-event" name="eventId" defaultValue={keptEvent?.id}>
+                  {events.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <input type="hidden" name="returnTo" value="/app/settings/billing" />
+              <Button type="submit" variant="outline">
+                Save choice
+              </Button>
+            </form>
+          )}
+          {!changeOn && <p className="text-sm text-cloak">You can change this once every {KEPT_EVENT_CHANGE_DAYS} days.</p>}
+        </Card>
+      )}
 
       {summary.plan === "free" && (
         <UpgradePrompt

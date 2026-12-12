@@ -20,13 +20,24 @@ export function RsvpPill({
   status,
   onChange,
   disabled,
+  readOnly = false,
 }: {
   guestName: string;
   status: RsvpStatus;
   onChange: (status: RsvpStatus) => void;
   disabled?: boolean;
+  /** Show the status as text, without the picker (a read-only event). */
+  readOnly?: boolean;
 }) {
   const s = styles[status];
+  if (readOnly) {
+    return (
+      <span className={cn("inline-flex h-11 items-center gap-2 rounded-full border px-3 text-sm font-medium text-plum", s.pill)}>
+        <span aria-hidden="true" className={cn("size-2 rounded-full", s.dot)} />
+        {rsvpLabel(status)}
+      </span>
+    );
+  }
   return (
     <span className={cn("relative inline-flex items-center rounded-full border", s.pill)}>
       <span aria-hidden="true" className={cn("pointer-events-none absolute left-3 size-2 rounded-full", s.dot)} />

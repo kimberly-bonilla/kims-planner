@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { hasVendorFilters, parseVendorSearch, vendorSearchTitle } from "@kims-planner/core";
+import { EventReadOnlyProvider } from "@/components/events/event-read-only";
 import { VendorDirectory } from "@/components/vendors/vendor-directory";
 import { VendorTabs } from "@/components/vendors/vendor-tabs";
-import { getMyEvents } from "@/lib/events";
+import { requireUser } from "@/lib/auth";
+import { getEventAccess } from "@/lib/event-access";
+import { getMyEvents, pickCurrentEvent } from "@/lib/events";
 import { getSavedVendorStatuses } from "@/lib/saved-vendors";
 import { getVendorCities, searchVendors } from "@/lib/vendors";
 
@@ -17,10 +20,17 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 /** Vendor directory (VND-1). Filters live in the URL, so results are shareable and Back works. */
 export default async function VendorsPage({ searchParams }: Props) {
   const search = parseVendorSearch(await searchParams);
-  const [{ vendors, total }, cities, events] = await Promise.all([searchVendors(search), getVendorCities(), getMyEvents()]);
-  // Free users have one event; Premium's event switcher (Slice 13) will pick the current one.
-  const eventId = events[0]?.id ?? null;
-  const savedStatuses = eventId ? await getSavedVendorStatuses(eventId) : {};
+  const [{ vendors, total }, cities, events, user] = await Promise.all([
+    searchVendors(search),
+    getVendorCities(),
+    getMyEvents(),
+    requireUser(),
+  ]);
+  // Favorites go to the current event (the one picked in the event switcher).
+  const eventId = pickCurrentEvent(events, user.activeEventId)?.id ?? null;
+  const [savedStatuses, access] = eventId
+    ? await Promise.all([getSavedVendorStatuses(eventId), getEventAccess(eventId)])
+    : [{}, null];
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
@@ -39,14 +49,16 @@ export default async function VendorsPage({ searchParams }: Props) {
           to save vendors you like and track who you&rsquo;ve contacted.
         </p>
       )}
-      <VendorDirectory
-        search={search}
-        cities={cities}
-        vendors={vendors}
-        total={total}
-        eventId={eventId}
-        savedStatuses={savedStatuses}
-      />
+      <EventReadOnlyProvider readOnly={access ? !access.editable : false}>
+        <VendorDirectory
+          search={search}
+          cities={cities}
+          vendors={vendors}
+          total={total}
+          eventId={eventId}
+          savedStatuses={savedStatuses}
+        />
+      </EventReadOnlyProvider>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { firstFieldErrors, taskSchema, taskToRow } from "@kims-planner/core";
 import { requireUser } from "@/lib/auth";
+import { READ_ONLY_EVENT_MESSAGE, isEventReadOnly } from "@/lib/event-access";
 import type { FormState, SimpleResult } from "@/lib/form-state";
 import { createClient } from "@/lib/supabase/server";
 
@@ -26,6 +27,7 @@ export async function addTask(eventId: string, _prev: TaskFormState, formData: F
   await requireUser();
   const values = readForm(formData);
   if (!uuid.safeParse(eventId).success) return { status: "error", message: GENERIC, values };
+  if (await isEventReadOnly(eventId)) return { status: "error", message: READ_ONLY_EVENT_MESSAGE, values };
 
   const parsed = taskSchema.safeParse(values);
   if (!parsed.success) return { status: "error", fieldErrors: firstFieldErrors(parsed.error), values };
@@ -50,6 +52,7 @@ export async function updateTask(
   if (!uuid.safeParse(eventId).success || !uuid.safeParse(taskId).success) {
     return { status: "error", message: GENERIC, values };
   }
+  if (await isEventReadOnly(eventId)) return { status: "error", message: READ_ONLY_EVENT_MESSAGE, values };
 
   const parsed = taskSchema.safeParse(values);
   if (!parsed.success) return { status: "error", fieldErrors: firstFieldErrors(parsed.error), values };
@@ -73,6 +76,7 @@ export async function toggleTask(eventId: string, taskId: string, done: boolean)
   await requireUser();
   const failed = { ok: false as const, message: "That task couldn't be updated. Please try again." };
   if (!uuid.safeParse(eventId).success || !uuid.safeParse(taskId).success || typeof done !== "boolean") return failed;
+  if (await isEventReadOnly(eventId)) return { ok: false, message: READ_ONLY_EVENT_MESSAGE };
 
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -92,6 +96,7 @@ export async function deleteTask(eventId: string, taskId: string): Promise<Simpl
   await requireUser();
   const failed = { ok: false as const, message: "That task couldn't be deleted. Please try again." };
   if (!uuid.safeParse(eventId).success || !uuid.safeParse(taskId).success) return failed;
+  if (await isEventReadOnly(eventId)) return { ok: false, message: READ_ONLY_EVENT_MESSAGE };
 
   const supabase = await createClient();
   const { data, error } = await supabase

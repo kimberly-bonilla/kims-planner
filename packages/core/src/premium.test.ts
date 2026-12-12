@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { canCreateEvent } from "./events";
 import {
+  KEPT_EVENT_CHANGE_DAYS,
+  canEditEvent,
+  keptEventChangeAvailableOn,
   PREMIUM_EVENT_LIMIT,
   eventLimitFor,
   formatPlanPrice,
@@ -119,5 +122,25 @@ describe("subscriptionUpdateFromStripe", () => {
       items: { data: [{ price: { id: "p", currency: "eur", recurring: { interval: "week" } } }] },
     });
     expect(u).toMatchObject({ status: "incomplete", cancelAtPeriodEnd: true, trialEnd: null, userId: null, currency: null, interval: null });
+  });
+});
+
+describe("read-only events", () => {
+  it("Premium can edit every event; otherwise only the kept one", () => {
+    expect(canEditEvent("a", { premium: true, keptEventId: "b" })).toBe(true);
+    expect(canEditEvent("a", { premium: false, keptEventId: "a" })).toBe(true);
+    expect(canEditEvent("a", { premium: false, keptEventId: "b" })).toBe(false);
+    expect(canEditEvent("a", { premium: false, keptEventId: null })).toBe(false);
+  });
+
+  it("a different kept event can be chosen once every 30 days", () => {
+    const now = new Date("2027-01-31T12:00:00Z");
+    expect(KEPT_EVENT_CHANGE_DAYS).toBe(30);
+    expect(keptEventChangeAvailableOn(null, now)).toBeNull();
+    expect(keptEventChangeAvailableOn("2027-01-20T12:00:00Z", now)?.toISOString()).toBe("2027-02-19T12:00:00.000Z");
+    // Exactly 30 days ago: allowed again
+    expect(keptEventChangeAvailableOn("2027-01-01T12:00:00Z", now)).toBeNull();
+    expect(keptEventChangeAvailableOn("2026-12-01T00:00:00Z", now)).toBeNull();
+    expect(keptEventChangeAvailableOn("not a date", now)).toBeNull();
   });
 });

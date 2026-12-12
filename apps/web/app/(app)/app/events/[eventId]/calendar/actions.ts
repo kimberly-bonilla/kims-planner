@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { appointmentSchema, appointmentToRow, firstFieldErrors } from "@kims-planner/core";
 import { requireUser } from "@/lib/auth";
+import { READ_ONLY_EVENT_MESSAGE, isEventReadOnly } from "@/lib/event-access";
 import type { FormState, SimpleResult } from "@/lib/form-state";
 import { createClient } from "@/lib/supabase/server";
 
@@ -47,6 +48,7 @@ export async function createAppointment(
   await requireUser();
   const values = readForm(formData);
   if (!uuid.safeParse(eventId).success) return { status: "error", message: GENERIC, values };
+  if (await isEventReadOnly(eventId)) return { status: "error", message: READ_ONLY_EVENT_MESSAGE, values };
 
   const parsed = appointmentSchema.safeParse(values);
   if (!parsed.success) return { status: "error", fieldErrors: firstFieldErrors(parsed.error), values };
@@ -72,6 +74,7 @@ export async function updateAppointment(
   if (!uuid.safeParse(eventId).success || !uuid.safeParse(appointmentId).success) {
     return { status: "error", message: GENERIC, values };
   }
+  if (await isEventReadOnly(eventId)) return { status: "error", message: READ_ONLY_EVENT_MESSAGE, values };
 
   const parsed = appointmentSchema.safeParse(values);
   if (!parsed.success) return { status: "error", fieldErrors: firstFieldErrors(parsed.error), values };
@@ -94,6 +97,7 @@ export async function deleteAppointment(eventId: string, appointmentId: string):
   await requireUser();
   const failed = { ok: false as const, message: "That appointment couldn't be deleted. Please try again." };
   if (!uuid.safeParse(eventId).success || !uuid.safeParse(appointmentId).success) return failed;
+  if (await isEventReadOnly(eventId)) return { ok: false, message: READ_ONLY_EVENT_MESSAGE };
 
   const supabase = await createClient();
   const { data, error } = await supabase

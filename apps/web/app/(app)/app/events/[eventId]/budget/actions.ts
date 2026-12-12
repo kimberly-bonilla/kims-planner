@@ -10,6 +10,7 @@ import {
   firstFieldErrors,
 } from "@kims-planner/core";
 import { requireUser } from "@/lib/auth";
+import { READ_ONLY_EVENT_MESSAGE, isEventReadOnly } from "@/lib/event-access";
 import type { FormState, SimpleResult } from "@/lib/form-state";
 import { createClient } from "@/lib/supabase/server";
 
@@ -36,6 +37,7 @@ const money = (cents: number | null) => (cents === null ? null : centsToDecimalS
 export async function addSuggestedCategories(eventId: string): Promise<SimpleResult> {
   await requireUser();
   if (!validIds(eventId)) return { ok: false, message: GENERIC };
+  if (await isEventReadOnly(eventId)) return { ok: false, message: READ_ONLY_EVENT_MESSAGE };
 
   const supabase = await createClient();
   const { data: existing, error: readError } = await supabase
@@ -67,6 +69,7 @@ export async function createCategory(
   await requireUser();
   const values = { name: String(formData.get("name") ?? "") };
   if (!validIds(eventId)) return { status: "error", message: GENERIC, values };
+  if (await isEventReadOnly(eventId)) return { status: "error", message: READ_ONLY_EVENT_MESSAGE, values };
 
   const parsed = categorySchema.safeParse(values);
   if (!parsed.success) return { status: "error", fieldErrors: firstFieldErrors(parsed.error), values };
@@ -101,6 +104,7 @@ export async function renameCategory(
   await requireUser();
   const values = { name: String(formData.get("name") ?? "") };
   if (!validIds(eventId, categoryId)) return { status: "error", message: GENERIC, values };
+  if (await isEventReadOnly(eventId)) return { status: "error", message: READ_ONLY_EVENT_MESSAGE, values };
 
   const parsed = categorySchema.safeParse(values);
   if (!parsed.success) return { status: "error", fieldErrors: firstFieldErrors(parsed.error), values };
@@ -126,6 +130,7 @@ export async function renameCategory(
 export async function deleteCategory(eventId: string, categoryId: string): Promise<SimpleResult> {
   await requireUser();
   if (!validIds(eventId, categoryId)) return { ok: false, message: GENERIC };
+  if (await isEventReadOnly(eventId)) return { ok: false, message: READ_ONLY_EVENT_MESSAGE };
 
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -162,6 +167,7 @@ export async function addExpense(
   await requireUser();
   const values = readExpense(formData);
   if (!validIds(eventId, categoryId)) return { status: "error", message: GENERIC, values };
+  if (await isEventReadOnly(eventId)) return { status: "error", message: READ_ONLY_EVENT_MESSAGE, values };
 
   const parsed = expenseSchema.safeParse(values);
   if (!parsed.success) return { status: "error", fieldErrors: firstFieldErrors(parsed.error), values };
@@ -190,6 +196,7 @@ export async function updateExpense(
   await requireUser();
   const values = readExpense(formData);
   if (!validIds(eventId, expenseId)) return { status: "error", message: GENERIC, values };
+  if (await isEventReadOnly(eventId)) return { status: "error", message: READ_ONLY_EVENT_MESSAGE, values };
 
   const parsed = expenseSchema.safeParse(values);
   if (!parsed.success) return { status: "error", fieldErrors: firstFieldErrors(parsed.error), values };
@@ -215,6 +222,7 @@ export async function updateExpense(
 export async function deleteExpense(eventId: string, expenseId: string): Promise<SimpleResult> {
   await requireUser();
   if (!validIds(eventId, expenseId)) return { ok: false, message: GENERIC };
+  if (await isEventReadOnly(eventId)) return { ok: false, message: READ_ONLY_EVENT_MESSAGE };
 
   const supabase = await createClient();
   const { data, error } = await supabase

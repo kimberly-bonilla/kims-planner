@@ -9,6 +9,7 @@ import {
   type TaskFilter,
 } from "@kims-planner/core";
 import { addTask, deleteTask, toggleTask, updateTask } from "@/app/(app)/app/events/[eventId]/checklist/actions";
+import { useEventReadOnly } from "@/components/events/event-read-only";
 import { FormMessage } from "@/components/forms/field";
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog";
 import { useToday } from "@/components/use-today";
@@ -26,11 +27,13 @@ function ChecklistItem({
   today,
   onToggle,
   onEdit,
+  readOnly,
 }: {
   task: Task;
   today: string;
   onToggle: (done: boolean) => void;
   onEdit: () => void;
+  readOnly: boolean;
 }) {
   const checkboxId = `task-${task.id}`;
   const overdue = isOverdue(task, today);
@@ -43,7 +46,8 @@ function ChecklistItem({
           type="checkbox"
           checked={task.done}
           onChange={(e) => onToggle(e.target.checked)}
-          className="size-5 cursor-pointer accent-plum"
+          disabled={readOnly}
+          className="size-5 cursor-pointer accent-plum disabled:cursor-default"
         />
       </span>
       <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 py-2.5">
@@ -65,16 +69,18 @@ function ChecklistItem({
           </p>
         )}
       </div>
-      <button
-        type="button"
-        aria-label={`Edit ${task.title}`}
-        onClick={onEdit}
-        className="flex size-11 shrink-0 items-center justify-center rounded-md text-plum hover:bg-chablis"
-      >
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.6">
-          <path d="M4 20h4L19 9l-4-4L4 16v4Z" strokeLinejoin="round" />
-        </svg>
-      </button>
+      {!readOnly && (
+        <button
+          type="button"
+          aria-label={`Edit ${task.title}`}
+          onClick={onEdit}
+          className="flex size-11 shrink-0 items-center justify-center rounded-md text-plum hover:bg-chablis"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.6">
+            <path d="M4 20h4L19 9l-4-4L4 16v4Z" strokeLinejoin="round" />
+          </svg>
+        </button>
+      )}
     </li>
   );
 }
@@ -92,6 +98,7 @@ export function ChecklistManager({
   serverToday: string;
 }) {
   const today = useToday(serverToday);
+  const readOnly = useEventReadOnly();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Task | null>(null);
   // Announced to screen readers: "“Book the venue” checked off."
@@ -127,7 +134,9 @@ export function ChecklistManager({
   const basePath = `/app/events/${eventId}/checklist`;
   const emptyText =
     tasks.length === 0
-      ? "Your checklist is empty. Add your first task above."
+      ? readOnly
+        ? "This checklist is empty."
+        : "Your checklist is empty. Add your first task above."
       : filter === "todo"
         ? "Nothing left to do. Every task is checked off!"
         : "Nothing checked off yet.";
@@ -139,9 +148,11 @@ export function ChecklistManager({
         <TaskFilters basePath={basePath} active={filter} counts={counts} />
       </section>
 
-      <section aria-label="Add a task" className="rounded-lg border border-rosy/40 bg-white p-4 sm:p-5">
-        <TaskForm mode="add" action={addTask.bind(null, eventId)} initialValues={EMPTY_FORM} onSaved={onAdded} />
-      </section>
+      {!readOnly && (
+        <section aria-label="Add a task" className="rounded-lg border border-rosy/40 bg-white p-4 sm:p-5">
+          <TaskForm mode="add" action={addTask.bind(null, eventId)} initialValues={EMPTY_FORM} onSaved={onAdded} />
+        </section>
+      )}
 
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
@@ -171,6 +182,7 @@ export function ChecklistManager({
                 today={today}
                 onToggle={(done) => toggle(task, done)}
                 onEdit={() => setEditingId(task.id)}
+                readOnly={readOnly}
               />
             ),
           )}
