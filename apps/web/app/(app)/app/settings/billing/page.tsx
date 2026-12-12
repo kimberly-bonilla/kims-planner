@@ -56,7 +56,11 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       )}
       {params.checkout === "success" && summary.plan !== "free" && (
         <p role="status" className="rounded-md border border-rosy/60 bg-ivory px-4 py-3 text-sm text-plum">
-          Welcome to Premium!
+          Welcome to Premium! You can now{" "}
+          <Link href="/app/events/new" className="font-medium underline underline-offset-4">
+            create another event
+          </Link>
+          .
         </p>
       )}
       {params.billing === "error" && (

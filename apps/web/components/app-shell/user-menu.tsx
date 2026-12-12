@@ -73,6 +73,9 @@ export function UserMenu({
           <p className="truncate text-xs text-cloak">{email}</p>
           {isPremium && <PremiumBadge className="mt-2" />}
         </div>
+        <Link href="/app/events/new" className={itemClass} onClick={close}>
+          New event
+        </Link>
         <Link href="/app/settings/account" className={itemClass} onClick={close}>
           Account settings
         </Link>
