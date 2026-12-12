@@ -15,6 +15,7 @@ import {
   deleteAppointment,
   updateAppointment,
 } from "@/app/(app)/app/events/[eventId]/calendar/actions";
+import { useEventReadOnly } from "@/components/events/event-read-only";
 import { Button } from "@/components/ui/button";
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog";
 import { Dialog } from "@/components/ui/dialog";
@@ -66,6 +67,7 @@ export function CalendarManager({
   vendors: VendorOption[];
 }) {
   const today = useToday(serverToday);
+  const readOnly = useEventReadOnly();
   const [dialog, setDialog] = useState<DialogState>(null);
   // Announced to screen readers: "“Cake tasting” was added to your calendar."
   const [announcement, setAnnouncement] = useState("");
@@ -96,7 +98,7 @@ export function CalendarManager({
           >
             {title}
           </h2>
-          <Button onClick={() => setDialog({ mode: "add" })}>Add appointment</Button>
+          {!readOnly && <Button onClick={() => setDialog({ mode: "add" })}>Add appointment</Button>}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -163,7 +165,7 @@ export function CalendarManager({
                           ? vendorNames[item.appointment.saved_vendor_id]
                           : undefined
                       }
-                      onOpen={openAppointment}
+                      onOpen={readOnly ? undefined : openAppointment}
                     />
                   </li>
                 ))}
@@ -178,7 +180,7 @@ export function CalendarManager({
           itemsByDay={itemsByDay}
           checklistHref={checklistHref}
           vendorNames={vendorNames}
-          onOpen={openAppointment}
+          onOpen={readOnly ? undefined : openAppointment}
         />
       )}
 

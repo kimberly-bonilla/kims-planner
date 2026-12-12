@@ -17,7 +17,7 @@ export function WeekView({
   itemsByDay: Record<string, Item[]>;
   checklistHref: string;
   vendorNames: Record<string, string>;
-  onOpen: (appointment: Appointment) => void;
+  onOpen?: (appointment: Appointment) => void;
 }) {
   return (
     <ol className="grid gap-3 lg:grid-cols-7 lg:gap-2">

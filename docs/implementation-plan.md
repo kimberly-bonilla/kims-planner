@@ -530,6 +530,7 @@ Slices 5, 6–7 and 10 can be done in any order after their dependencies; everyt
 4. **Free users:** set vendor statuses by hand; automatic Contacted/Replied is Premium only.
 5. **Vendor → budget category mapping:** fixed table in Core (bakers → Cake, florists → Flowers, photographers → Photography, caterers → Catering, venues → Venue, djs → Entertainment, makeup artists / hairstylists → Beauty, decorators → Decor, transportation → Transportation).
 6. **Currency:** CAD and USD. Default set in account settings, chosen per event, amounts stored as `numeric(12,2)`, no conversion between currencies (Slices 2 and 5).
+7. **Read-only events after Premium ends (Dec 11, 2026, Slice 13b):** one event stays editable, the rest are read-only (nothing is deleted). Until the user chooses, it's their soonest upcoming event (else their first); they can choose a different one once every 30 days. Stored as `profiles.kept_event_id` (not `active_event_id`, which is the event switcher's last pick).
 
 **Still open (doesn't block early slices):** the subscription price was $8.99/$89 USD in the PRD (changed to $9.99/$99 on Dec 11, 2026). Decide before Slice 13 whether Canadian customers also get CAD Stripe prices (one extra Stripe price per interval; app stores localise prices on their own).
 

@@ -10,10 +10,12 @@ import {
   eventSchema,
   eventToRow,
   firstFieldErrors,
+  isSafeAppLink,
   type FieldErrors,
 } from "@kims-planner/core";
 import { requireUser } from "@/lib/auth";
 import { getIsPremium } from "@/lib/billing/premium";
+import { READ_ONLY_EVENT_MESSAGE, isEventReadOnly } from "@/lib/event-access";
 import { createClient } from "@/lib/supabase/server";
 import { addStarterTasks } from "@/lib/tasks";
 
@@ -89,6 +91,7 @@ export async function updateEvent(
   const values = readForm(formData);
 
   if (!z.uuid().safeParse(eventId).success) return { status: "error", message: GENERIC_ERROR, values };
+  if (await isEventReadOnly(eventId)) return { status: "error", message: READ_ONLY_EVENT_MESSAGE, values };
 
   const parsed = eventSchema.safeParse(values);
   if (!parsed.success) return { status: "error", fieldErrors: firstFieldErrors(parsed.error), values };
@@ -134,4 +137,23 @@ export async function setActiveEvent(formData: FormData) {
 
   revalidatePath("/app", "layout");
   redirect(`/app/events/${eventId}`);
+}
+
+/**
+ * Keep editing this event without Premium (Slice 13b); the user's other
+ * events become read-only. The database allows a different choice once every
+ * 30 days and refuses someone else's event. Returns to an in-app page.
+ */
+export async function chooseKeptEvent(formData: FormData) {
+  await requireUser();
+  const eventId = String(formData.get("eventId") ?? "");
+  const back = String(formData.get("returnTo") ?? "");
+  const returnTo = isSafeAppLink(back) ? back : "/app";
+  if (!z.uuid().safeParse(eventId).success) redirect(returnTo);
+
+  const supabase = await createClient();
+  await supabase.rpc("choose_kept_event", { target_event_id: eventId });
+
+  revalidatePath("/app", "layout");
+  redirect(returnTo);
 }

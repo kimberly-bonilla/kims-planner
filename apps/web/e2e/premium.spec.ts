@@ -58,7 +58,7 @@ test.describe("Premium account", () => {
     return page.url();
   }
 
-  test("free plan, trial with several events and the event switcher, then back to free", async ({ page }, testInfo) => {
+  test("free plan, trial with several events and the event switcher, then back to free with read-only events", async ({ page }, testInfo) => {
     const email = `e2e-premium-${testInfo.project.name}-${Date.now()}@example.com`;
     const { data, error } = await service().auth.admin.createUser({
       email,
@@ -118,5 +118,34 @@ test.describe("Premium account", () => {
     await page.goto("/app/events/new");
     await expect(page.getByTestId("upgrade-prompt")).toBeVisible();
     await expect(page.getByLabel("Event", { exact: true }).locator("option")).toHaveCount(2);
+
+    // Read-only extra events (Slice 13b). Both events are on the same date, so
+    // the default is the one created first: the wedding stays editable.
+    await page.goto(`${showerUrl}/guests`);
+    const banner = page.getByTestId("read-only-banner");
+    await expect(banner.getByRole("heading", { name: "This event is read-only" })).toBeVisible();
+    await expect(banner.getByRole("link", { name: "Priya's wedding" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add guest" })).toHaveCount(0);
+    await expectNoA11yViolations(page);
+
+    await page.goto(`${weddingUrl}/guests`);
+    await expect(page.getByTestId("read-only-banner")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Add guest" })).toBeVisible();
+
+    // Plan & billing shows which event can be edited
+    await page.goto("/app/settings/billing");
+    await expect(page.getByLabel("Event to keep editing")).toHaveValue(weddingUrl.split("/").pop()!);
+    await expectNoA11yViolations(page);
+
+    // Switch to editing the shower instead; the wedding becomes read-only for 30 days
+    await page.goto(`${showerUrl}/guests`);
+    await page.getByText("Edit this event instead").click();
+    await page.getByRole("button", { name: "Edit Priya's shower" }).click();
+    await expect(page.getByRole("button", { name: "Add guest" })).toBeVisible();
+    await expect(page.getByTestId("read-only-banner")).toHaveCount(0);
+
+    await page.goto(`${weddingUrl}/guests`);
+    await expect(page.getByTestId("read-only-banner").getByText(/You can choose a different event to edit on/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add guest" })).toHaveCount(0);
   });
 });

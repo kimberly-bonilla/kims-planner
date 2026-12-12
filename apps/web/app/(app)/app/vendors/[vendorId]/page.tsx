@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
-import { parseVendorSearch, vendorSearchHref } from "@kims-planner/core";
+import { parseVendorSearch, vendorSearchHref, type VendorStatus } from "@kims-planner/core";
+import { EventReadOnlyProvider } from "@/components/events/event-read-only";
 import { VendorProfileView } from "@/components/vendors/vendor-profile";
-import { isAdmin } from "@/lib/auth";
-import { getMyEvents } from "@/lib/events";
+import { isAdmin, requireUser } from "@/lib/auth";
+import { getEventAccess } from "@/lib/event-access";
+import { getMyEvents, pickCurrentEvent } from "@/lib/events";
 import { getSavedVendorStatuses } from "@/lib/saved-vendors";
 import { getVendorOr404 } from "@/lib/vendors";
 
@@ -24,10 +26,17 @@ export default async function VendorProfilePage({ params, searchParams }: Props)
   const from = (await searchParams).from;
   const backHref = vendorSearchHref(parseVendorSearch(Object.fromEntries(new URLSearchParams(typeof from === "string" ? from : ""))));
 
-  const [admin, events] = await Promise.all([isAdmin(), getMyEvents()]);
-  // Free users have one event; Premium's event switcher (Slice 13) will pick the current one.
-  const eventId = events[0]?.id ?? null;
-  const status = eventId ? ((await getSavedVendorStatuses(eventId))[vendor.id] ?? null) : null;
+  const [admin, events, user] = await Promise.all([isAdmin(), getMyEvents(), requireUser()]);
+  // Favorites go to the current event (the one picked in the event switcher).
+  const eventId = pickCurrentEvent(events, user.activeEventId)?.id ?? null;
+  const [statuses, access]: [Record<string, VendorStatus>, Awaited<ReturnType<typeof getEventAccess>> | null] = eventId
+    ? await Promise.all([getSavedVendorStatuses(eventId), getEventAccess(eventId)])
+    : [{}, null];
+  const status = statuses[vendor.id] ?? null;
 
-  return <VendorProfileView vendor={vendor} backHref={backHref} isAdmin={admin} eventId={eventId} status={status} />;
+  return (
+    <EventReadOnlyProvider readOnly={access ? !access.editable : false}>
+      <VendorProfileView vendor={vendor} backHref={backHref} isAdmin={admin} eventId={eventId} status={status} />
+    </EventReadOnlyProvider>
+  );
 }

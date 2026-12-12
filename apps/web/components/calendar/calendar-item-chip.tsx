@@ -11,7 +11,8 @@ const FILL = { appointment: "bg-chablis", deadline: "bg-china" } as const;
 
 /**
  * One calendar entry, full size (day list and week view).
- * Appointments open their edit dialog; tasks are read-only here and link to the checklist (CAL-2).
+ * Appointments open their edit dialog (or, in a read-only event, aren't clickable); tasks are
+ * read-only here and link to the checklist (CAL-2).
  */
 export function CalendarItemChip({
   item,
@@ -22,7 +23,8 @@ export function CalendarItemChip({
   item: Item;
   checklistHref: string;
   vendorName?: string;
-  onOpen: (appointment: Appointment) => void;
+  /** Omitted in a read-only event. */
+  onOpen?: (appointment: Appointment) => void;
 }) {
   if (item.type === "task") {
     const { task } = item;
@@ -55,21 +57,25 @@ export function CalendarItemChip({
   }
 
   const a = item.appointment;
-  return (
-    <button
-      type="button"
-      onClick={() => onOpen(a)}
-      className={cn(
-        "flex min-h-11 w-full flex-col items-start rounded-md px-3 py-2 text-left text-sm text-plum hover:ring-1 hover:ring-plum",
-        a.kind === "deadline" ? FILL.deadline : FILL.appointment,
-      )}
-    >
+  const className = cn(
+    "flex min-h-11 w-full flex-col items-start rounded-md px-3 py-2 text-left text-sm text-plum",
+    onOpen && "hover:ring-1 hover:ring-plum",
+    a.kind === "deadline" ? FILL.deadline : FILL.appointment,
+  );
+  const content = (
+    <>
       <span className="text-xs font-medium tabular-nums lining-nums">{a.start_time ? formatTime(a.start_time) : "All day"}</span>
       <span className="hyphens-auto break-words font-medium">{a.title}</span>
       <span className="text-xs">
         {appointmentKindLabel(a.kind)}
         {vendorName ? ` · ${vendorName}` : ""}
       </span>
+    </>
+  );
+  if (!onOpen) return <div className={className}>{content}</div>;
+  return (
+    <button type="button" onClick={() => onOpen(a)} className={className}>
+      {content}
     </button>
   );
 }

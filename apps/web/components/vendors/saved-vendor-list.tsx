@@ -14,11 +14,12 @@ import {
   removeSavedVendor,
   setSavedVendorStatus,
 } from "@/app/(app)/app/events/[eventId]/vendors/actions";
+import { useEventReadOnly } from "@/components/events/event-read-only";
 import { FormMessage } from "@/components/forms/field";
 import { Button } from "@/components/ui/button";
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog";
 import type { SavedVendor } from "@/lib/saved-vendors";
-import { VendorStatusSelect } from "./vendor-status";
+import { StatusBadge, VendorStatusSelect } from "./vendor-status";
 
 /**
  * What a confirmed vendor's row says about the budget (BUD-4): add the
@@ -29,11 +30,13 @@ function BudgetNote({
   budgetHref,
   creating,
   onCreateLine,
+  readOnly,
 }: {
   vendor: SavedVendor;
   budgetHref: string;
   creating: boolean;
   onCreateLine: () => void;
+  readOnly: boolean;
 }) {
   if (vendor.budget_line?.needs_price) {
     return (
@@ -49,6 +52,7 @@ function BudgetNote({
   if (vendor.budget_line) {
     return <p className="text-sm text-plum">The price is in your {vendor.budget_line.category} budget.</p>;
   }
+  if (readOnly) return <p className="text-sm text-plum">Not in your budget.</p>;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <p className="text-sm text-plum">Not in your budget yet.</p>
@@ -62,6 +66,7 @@ function BudgetNote({
 
 /** My vendors: saved vendors grouped by category, with status, budget notes and remove (VND-3, VST-1, VST-2). */
 export function SavedVendorList({ eventId, vendors }: { eventId: string; vendors: SavedVendor[] }) {
+  const readOnly = useEventReadOnly();
   const [announcement, setAnnouncement] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<SavedVendor | null>(null);
@@ -144,20 +149,24 @@ export function SavedVendorList({ eventId, vendors }: { eventId: string; vendors
                       {!vendor.listed && " · No longer in the directory"}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <VendorStatusSelect
-                      vendorName={vendor.business_name}
-                      status={vendor.status}
-                      onChange={(status) => changeStatus(vendor, status)}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setRemoving(vendor)}
-                      className="h-11 rounded-md px-3 text-sm font-medium text-plum underline underline-offset-4 hover:bg-chablis"
-                    >
-                      Remove<span className="sr-only"> {vendor.business_name}</span>
-                    </button>
-                  </div>
+                  {readOnly ? (
+                    <StatusBadge status={vendor.status} />
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <VendorStatusSelect
+                        vendorName={vendor.business_name}
+                        status={vendor.status}
+                        onChange={(status) => changeStatus(vendor, status)}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setRemoving(vendor)}
+                        className="h-11 rounded-md px-3 text-sm font-medium text-plum underline underline-offset-4 hover:bg-chablis"
+                      >
+                        Remove<span className="sr-only"> {vendor.business_name}</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
                 {vendor.status === "confirmed" && (
                   <div className="border-t border-rosy/30 pt-3">
@@ -166,6 +175,7 @@ export function SavedVendorList({ eventId, vendors }: { eventId: string; vendors
                       budgetHref={budgetHref}
                       creating={creatingFor === vendor.id}
                       onCreateLine={() => createLine(vendor)}
+                      readOnly={readOnly}
                     />
                   </div>
                 )}

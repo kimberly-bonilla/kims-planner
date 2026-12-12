@@ -17,7 +17,7 @@ export const requireUser = cache(async () => {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("display_name, default_currency, active_event_id")
+    .select("display_name, default_currency, active_event_id, kept_event_chosen_at")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -30,6 +30,8 @@ export const requireUser = cache(async () => {
     defaultCurrency,
     /** The event the app opens (event switcher). May point at nothing; see pickCurrentEvent. */
     activeEventId: (profile?.active_event_id as string | null | undefined) ?? null,
+    /** When the user last chose their kept event (Slice 13b); null if never. */
+    keptEventChosenAt: (profile?.kept_event_chosen_at as string | null | undefined) ?? null,
   };
 });
 

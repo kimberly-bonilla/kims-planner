@@ -3,6 +3,7 @@
 import { useOptimistic, useState, useTransition } from "react";
 import { vendorStatusLabel, type VendorStatus } from "@kims-planner/core";
 import { saveVendor, unsaveVendor } from "@/app/(app)/app/events/[eventId]/vendors/actions";
+import { useEventReadOnly } from "@/components/events/event-read-only";
 import { Button } from "@/components/ui/button";
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog";
 import { cn } from "@/lib/utils";
@@ -48,6 +49,7 @@ export function FavoriteButton({
   variant?: "icon" | "button";
   className?: string;
 }) {
+  const readOnly = useEventReadOnly();
   const [saved, setSaved] = useOptimistic(status !== null);
   const [, startTransition] = useTransition();
   const [confirming, setConfirming] = useState(false);
@@ -80,6 +82,19 @@ export function FavoriteButton({
       if (!result.ok) setError(result.message);
     });
   };
+
+  // A read-only event (Slice 13b): show whether it's saved, without the toggle.
+  if (readOnly) {
+    if (!saved) return null;
+    return variant === "icon" ? (
+      <span className={cn("flex size-11 items-center justify-center rounded-full bg-white/90 text-plum", className)}>
+        <Heart filled />
+        <span className="sr-only">{vendorName} is in My vendors</span>
+      </span>
+    ) : (
+      <p className={cn("text-sm font-medium text-plum", className)}>In My vendors</p>
+    );
+  }
 
   return (
     <>
