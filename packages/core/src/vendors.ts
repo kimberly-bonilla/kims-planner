@@ -226,3 +226,8 @@ export const EMPTY_VENDOR_FORM: VendorFormValues = {
   description: "",
   isPublished: true,
 };
+
+/** For use mid-sentence: "bakers", "makeup artists", but "DJs" stays as is. */
+export function midSentence(label: string): string {
+  return label.replace(/^[A-Z][a-z]/, (m) => m.toLowerCase());
+}

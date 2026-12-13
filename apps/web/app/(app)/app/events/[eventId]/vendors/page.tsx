@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { PremiumBadge } from "@/components/premium/premium-badge";
 import { SavedVendorList } from "@/components/vendors/saved-vendor-list";
 import { VendorTabs } from "@/components/vendors/vendor-tabs";
 import { Button } from "@/components/ui/button";
+import { getEventAccess } from "@/lib/event-access";
 import { getEventOr404 } from "@/lib/events";
 import { getSavedVendors } from "@/lib/saved-vendors";
 
@@ -13,7 +15,7 @@ type Params = { params: Promise<{ eventId: string }> };
 /** My vendors (VND-3, VST-1): the vendors saved to this event, with their status. */
 export default async function MyVendorsPage({ params }: Params) {
   const event = await getEventOr404((await params).eventId);
-  const { vendors, unlistedCount } = await getSavedVendors(event.id);
+  const [{ vendors, unlistedCount }, access] = await Promise.all([getSavedVendors(event.id), getEventAccess(event.id)]);
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
@@ -23,6 +25,15 @@ export default async function MyVendorsPage({ params }: Params) {
         <p className="text-sm text-plum">Keep track of who you&rsquo;ve contacted, who replied, and who you&rsquo;ve booked.</p>
       </div>
       <VendorTabs current="saved" eventId={event.id} savedCount={vendors.length} />
+
+      {vendors.length > 0 && access.editable && (
+        // Free users see what Premium adds on the next page (OUT-1).
+        <Button asChild variant={access.premium ? "default" : "outline"} className="self-start">
+          <Link href={`/app/events/${event.id}/inquiries/new`}>
+            Contact vendors{!access.premium && <PremiumBadge className="ml-2" />}
+          </Link>
+        </Button>
+      )}
 
       {vendors.length > 0 ? (
         <SavedVendorList eventId={event.id} vendors={vendors} />

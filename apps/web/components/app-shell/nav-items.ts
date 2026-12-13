@@ -35,7 +35,7 @@ export function buildNavItems(eventId: string | null, options: { isAdmin?: boole
     { href: `${base}/budget`, label: "Budget", icon: "budget" },
     { href: `${base}/checklist`, label: "Checklist", icon: "checklist" },
     { href: `${base}/calendar`, label: "Calendar", icon: "calendar" },
-    { ...vendors, alsoActive: [`${base}/vendors`] },
+    { ...vendors, alsoActive: [`${base}/vendors`, `${base}/inquiries`] },
     // On phones the tab bar is full (six items); the dashboard's "Edit event details" button links here.
     { href: `${base}/settings`, label: "Event details", icon: "event", desktopOnly: true },
     { ...account, desktopOnly: true },
