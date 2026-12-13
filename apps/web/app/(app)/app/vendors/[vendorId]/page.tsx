@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { parseVendorSearch, vendorSearchHref, type VendorStatus } from "@kims-planner/core";
+import { eventTypeLabel, parseVendorSearch, vendorEmailHref, vendorSearchHref, type VendorStatus } from "@kims-planner/core";
 import { EventReadOnlyProvider } from "@/components/events/event-read-only";
 import { VendorProfileView } from "@/components/vendors/vendor-profile";
 import { isAdmin, requireUser } from "@/lib/auth";
@@ -28,15 +28,36 @@ export default async function VendorProfilePage({ params, searchParams }: Props)
 
   const [admin, events, user] = await Promise.all([isAdmin(), getMyEvents(), requireUser()]);
   // Favorites go to the current event (the one picked in the event switcher).
-  const eventId = pickCurrentEvent(events, user.activeEventId)?.id ?? null;
+  const event = pickCurrentEvent(events, user.activeEventId);
+  const eventId = event?.id ?? null;
   const [statuses, access]: [Record<string, VendorStatus>, Awaited<ReturnType<typeof getEventAccess>> | null] = eventId
     ? await Promise.all([getSavedVendorStatuses(eventId), getEventAccess(eventId)])
     : [{}, null];
   const status = statuses[vendor.id] ?? null;
+  // A message about the current event, ready to send from the user's own email app.
+  const emailHref = vendor.contact_email
+    ? vendorEmailHref({
+        email: vendor.contact_email,
+        vendorName: vendor.business_name,
+        category: vendor.category,
+        eventType: event ? eventTypeLabel(event.type, event.custom_type) : null,
+        eventDate: event?.event_date ?? null,
+        city: event?.city ?? null,
+        senderName: user.name,
+      })
+    : undefined;
 
   return (
     <EventReadOnlyProvider readOnly={access ? !access.editable : false}>
-      <VendorProfileView vendor={vendor} backHref={backHref} isAdmin={admin} eventId={eventId} status={status} />
+      <VendorProfileView
+        vendor={vendor}
+        backHref={backHref}
+        isAdmin={admin}
+        eventId={eventId}
+        status={status}
+        emailHref={emailHref}
+        premium={access?.premium ?? false}
+      />
     </EventReadOnlyProvider>
   );
 }

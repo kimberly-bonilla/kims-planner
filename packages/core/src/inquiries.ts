@@ -165,3 +165,35 @@ export function createInquiryMessage(code: string | undefined): string {
   if (code?.includes("inquiry_not_allowed")) return "Inquiries need Premium and an event you can edit.";
   return "The inquiry couldn't be created. Please try again.";
 }
+
+const longDate = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+
+/**
+ * The email link on a vendor's profile (free plan). It opens the user's own
+ * email app with a subject and a short message already written: the event,
+ * the category's usual questions and their name. Nothing is sent by us.
+ * Without an event, it's a plain mailto link.
+ */
+export function vendorEmailHref(input: {
+  email: string;
+  vendorName: string;
+  category: VendorCategory;
+  /** e.g. "Wedding", or the user's own words for "Other". */
+  eventType: string | null;
+  /** YYYY-MM-DD */
+  eventDate: string | null;
+  city: string | null;
+  senderName: string;
+}): string {
+  const to = `mailto:${input.email}`;
+  if (!input.eventType) return to;
+  const kind = input.eventType.replace(/^[A-Z][a-z]/, (m) => m.toLowerCase());
+  const date = input.eventDate && z.iso.date().safeParse(input.eventDate).success ? longDate.format(new Date(`${input.eventDate}T00:00:00Z`)) : null;
+  const subject = `Inquiry about our ${kind}${date ? ` on ${date}` : ""}`;
+  const plans = `We're planning our ${kind}${date ? ` on ${date}` : ""}${input.city ? ` in ${input.city}` : ""} and would love to know more about your services.`;
+  const questions = suggestedQuestions(input.category).map((q) => `- ${q}`);
+  const name = input.senderName.trim();
+  const body = [`Hi ${input.vendorName},`, "", plans, "", "A few questions:", ...questions, "", "Thank you,", ...(name ? [name] : [])].join("\n");
+  // encodeURIComponent, not URLSearchParams: some mail apps show "+" instead of spaces.
+  return `${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}

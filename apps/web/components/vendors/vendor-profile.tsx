@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { phoneHref, safeWebsiteUrl, vendorCategoryLabel, websiteLabel, type VendorStatus } from "@kims-planner/core";
+import { midSentence, phoneHref, safeWebsiteUrl, vendorCategoryLabel, websiteLabel, type VendorStatus } from "@kims-planner/core";
 import { LaceBorder } from "@/components/brand/lace-border";
 import { Card } from "@/components/ui/card";
 import type { VendorProfile } from "@/lib/vendors";
@@ -13,6 +13,8 @@ export function VendorProfileView({
   isAdmin = false,
   eventId = null,
   status = null,
+  emailHref,
+  premium = false,
 }: {
   vendor: VendorProfile;
   backHref: string;
@@ -22,6 +24,10 @@ export function VendorProfileView({
   eventId?: string | null;
   /** This vendor's status in the event, or null when not saved. */
   status?: VendorStatus | null;
+  /** The email link: a message already written about the event (see vendorEmailHref). */
+  emailHref?: string;
+  /** Premium users are pointed to inquiries instead of the Premium pitch. */
+  premium?: boolean;
 }) {
   const website = safeWebsiteUrl(vendor.website);
   const hasContact = Boolean(vendor.contact_email || vendor.phone || website);
@@ -87,7 +93,7 @@ export function VendorProfileView({
                   <>
                     <dt className="text-sm text-cloak">Email</dt>
                     <dd className="min-w-0 break-words">
-                      <a href={`mailto:${vendor.contact_email}`} className="text-plum underline underline-offset-4">
+                      <a href={emailHref ?? `mailto:${vendor.contact_email}`} className="text-plum underline underline-offset-4">
                         {vendor.contact_email}
                       </a>
                     </dd>
@@ -122,6 +128,31 @@ export function VendorProfileView({
               </dl>
             ) : (
               <p className="text-sm text-cloak">No contact details yet.</p>
+            )}
+            {vendor.contact_email && eventId && (
+              <p className="text-sm text-cloak" data-testid="email-hint">
+                {premium ? (
+                  <>
+                    The email link opens your email app with a message ready to edit. To ask several{" "}
+                    {midSentence(vendorCategoryLabel(vendor.category))} at once, with your photos,{" "}
+                    <Link
+                      href={`/app/events/${eventId}/inquiries/new?category=${vendor.category}`}
+                      className="font-medium text-plum underline underline-offset-4"
+                    >
+                      start an inquiry
+                    </Link>
+                    .
+                  </>
+                ) : (
+                  <>
+                    The email link opens your email app with a message ready to edit and send. With Premium, we write
+                    inquiries for you and send them to several vendors at once.{" "}
+                    <Link href="/pricing" className="font-medium text-plum underline underline-offset-4">
+                      See Premium
+                    </Link>
+                  </>
+                )}
+              </p>
             )}
           </section>
         </div>

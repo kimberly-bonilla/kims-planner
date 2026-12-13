@@ -99,6 +99,14 @@ test("Premium: build an inquiry to several bakers with photos (OUT-1…OUT-3)", 
   const eventUrl = await createEventWithVendors(page);
   await startTrial(userId);
 
+  // Premium users are pointed from a vendor's profile to inquiries.
+  await page.goto("/app/vendors?category=bakers");
+  await page.getByRole("link", { name: "Sweet Layers Bakery" }).click();
+  await expect(page.getByTestId("email-hint").getByRole("link", { name: "start an inquiry" })).toHaveAttribute(
+    "href",
+    `${new URL(eventUrl).pathname}/inquiries/new?category=bakers`,
+  );
+
   // My vendors → Contact vendors → choose the bakers
   await page.goto(`${eventUrl}/vendors`);
   await page.getByRole("link", { name: "Contact vendors" }).click();
@@ -175,4 +183,17 @@ test("free plan: contacting vendors shows what Premium adds", async ({ page }, t
   await page.goto(`${eventUrl}/inquiries`);
   await expect(page.getByTestId("upgrade-prompt")).toBeVisible();
   await expect(page.getByRole("link", { name: "New inquiry" })).toHaveCount(0);
+
+  // A vendor's email link opens the user's own email app with a message ready to send.
+  await page.goto("/app/vendors?category=bakers");
+  await page.getByRole("link", { name: "Sweet Layers Bakery" }).click();
+  const href = await page.getByRole("link", { name: "hello@sweetlayers.example.com" }).getAttribute("href");
+  const mail = new URL(href!);
+  expect(mail.protocol + mail.pathname).toBe("mailto:hello@sweetlayers.example.com");
+  expect(mail.searchParams.get("subject")).toBe("Inquiry about our wedding on June 15, 2028");
+  expect(mail.searchParams.get("body")).toContain("Hi Sweet Layers Bakery,");
+  expect(mail.searchParams.get("body")).toContain("in Toronto");
+  expect(mail.searchParams.get("body")).toMatch(/Thank you,\nJordan Reyes$/);
+  await expect(page.getByTestId("email-hint").getByRole("link", { name: "See Premium" })).toHaveAttribute("href", "/pricing");
+  await expectNoA11yViolations(page);
 });

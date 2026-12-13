@@ -11,6 +11,7 @@ import {
   prefillInquiryDetails,
   readInquiryDetails,
   suggestedQuestions,
+  vendorEmailHref,
 } from "./inquiries";
 import { VENDOR_CATEGORIES } from "./vendors";
 
@@ -95,5 +96,58 @@ describe("inquiries", () => {
     expect(createInquiryMessage("inquiry_vendor_not_found")).toMatch(/can't be contacted/);
     expect(createInquiryMessage("inquiry_not_allowed")).toMatch(/Premium/);
     expect(createInquiryMessage(undefined)).toMatch(/try again/);
+  });
+});
+
+describe("vendorEmailHref", () => {
+  const base = {
+    email: "hello@sweetlayers.example.com",
+    vendorName: "Sweet Layers Bakery",
+    category: "bakers" as const,
+    eventType: "Wedding",
+    eventDate: "2028-06-15",
+    city: "Toronto",
+    senderName: "Jordan Reyes",
+  };
+  // Core has no URL type (no DOM or Node types), so split the link by hand.
+  const parts = (href: string) => {
+    const [to = "", query = ""] = href.replace(/^mailto:/, "").split("?");
+    const params = Object.fromEntries(query.split("&").map((p) => p.split("=").map(decodeURIComponent)));
+    return { to, subject: params.subject ?? null, body: params.body ?? null };
+  };
+
+  it("writes a subject and message about the event", () => {
+    const href = vendorEmailHref(base);
+    expect(href).not.toContain("+");
+    const { to, subject, body } = parts(href);
+    expect(to).toBe("hello@sweetlayers.example.com");
+    expect(subject).toBe("Inquiry about our wedding on June 15, 2028");
+    expect(body).toBe(
+      [
+        "Hi Sweet Layers Bakery,",
+        "",
+        "We're planning our wedding on June 15, 2028 in Toronto and would love to know more about your services.",
+        "",
+        "A few questions:",
+        "- Are you available on our date?",
+        "- What would a cake for our guest count cost?",
+        "- Do you offer tastings?",
+        "- Is delivery and setup included?",
+        "",
+        "Thank you,",
+        "Jordan Reyes",
+      ].join("\n"),
+    );
+  });
+
+  it("leaves out what isn't known", () => {
+    const { subject, body } = parts(vendorEmailHref({ ...base, eventDate: null, city: null, senderName: " ", eventType: "BBQ & games" }));
+    expect(subject).toBe("Inquiry about our BBQ & games");
+    expect(body).toContain("We're planning our BBQ & games and would love");
+    expect(body?.endsWith("Thank you,")).toBe(true);
+  });
+
+  it("is a plain email link without an event", () => {
+    expect(vendorEmailHref({ ...base, eventType: null })).toBe("mailto:hello@sweetlayers.example.com");
   });
 });
