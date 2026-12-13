@@ -32,14 +32,16 @@ jobs:
       - name: Unit tests (Vitest)
         run: npm test
 
-      # A throwaway local Supabase (database + auth) with every migration
-      # applied. Tests create users here, never in the hosted project.
+      # A throwaway local Supabase (database, auth and file storage) with
+      # every migration applied. Tests create users here, never in the hosted
+      # project. Storage is needed for inquiry photos (Slice 14); imgproxy
+      # stays off because image transformation isn't enabled.
       - uses: supabase/setup-cli@v1
         with:
           version: 3.2.0
 
       - name: Start local Supabase
-        run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,storage-api,postgres-meta,supavisor
+        run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,postgres-meta,supavisor
 
       - name: Export local Supabase settings
         run: |
