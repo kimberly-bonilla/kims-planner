@@ -89,7 +89,11 @@ async function createEventWithVendors(page: Page): Promise<string> {
     await expect(page.getByRole("button", { name: `Save ${name}`, exact: true })).toHaveAttribute("aria-pressed", "true");
   }
   await page.goto("/app/vendors?category=florists");
-  await page.getByRole("button", { name: "Save Peony & Thistle Florals", exact: true }).click();
+  const florist = page.getByRole("button", { name: "Save Peony & Thistle Florals", exact: true });
+  await florist.click();
+  // Wait for the save itself before checking the count.
+  await expect(florist).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
   await expect(page.getByRole("link", { name: "My vendors (3)" })).toBeVisible();
   return eventUrl;
 }
@@ -142,7 +146,9 @@ test("Premium: build an inquiry to several bakers with photos (OUT-1…OUT-3)", 
   await page.getByRole("button", { name: "Add a colour palette" }).click();
   await (await chooser).setFiles({ name: "palette.png", mimeType: "image/png", buffer: png(60, 40, [167, 163, 118]) });
   await expect(page.getByRole("img", { name: "Colour palette 1" })).toBeVisible({ timeout: 15_000 });
-  await page.locator('input[type="file"]').setInputFiles({ name: "cake.png", mimeType: "image/png", buffer: png(80, 120, [244, 222, 218]) });
+  const photoChooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Add photos" }).click();
+  await (await photoChooser).setFiles({ name: "cake.png", mimeType: "image/png", buffer: png(80, 120, [244, 222, 218]) });
   await expect(page.getByRole("img", { name: "Inspiration photo 2" })).toBeVisible({ timeout: 15_000 });
   // The thumbnail really loaded from private storage.
   expect(await page.getByRole("img", { name: "Inspiration photo 2" }).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(80);
