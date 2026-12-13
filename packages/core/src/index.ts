@@ -14,3 +14,4 @@ export * from "./checklist";
 export * from "./calendar";
 export * from "./notifications";
 export * from "./premium";
+export * from "./inquiries";

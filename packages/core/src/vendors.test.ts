@@ -218,3 +218,12 @@ describe("vendorSchema (admin form, VND-4)", () => {
     expect(vendorToFormValues({ ...row, phone: null, description: null })).toMatchObject({ phone: "", description: "" });
   });
 });
+
+describe("midSentence", () => {
+  it("lowercases ordinary labels but keeps initialisms", async () => {
+    const { midSentence } = await import("./vendors");
+    expect(midSentence("Bakers")).toBe("bakers");
+    expect(midSentence("Makeup artists")).toBe("makeup artists");
+    expect(midSentence("DJs")).toBe("DJs");
+  });
+});
