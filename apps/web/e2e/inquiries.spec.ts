@@ -83,16 +83,17 @@ async function createEventWithVendors(page: Page): Promise<string> {
   await page.getByRole("button", { name: "Create event" }).click();
   await expect(page).toHaveURL(/\/app\/events\/[0-9a-f-]{36}$/);
   const eventUrl = page.url();
-  await page.goto("/app/vendors?category=bakers");
-  for (const name of ["Sweet Layers Bakery", "Sugar & Lace Cakes"]) {
+  // The heart fills at once (optimistic); the announcement only appears once
+  // the server has saved, so wait for it before moving on.
+  const save = async (name: string) => {
     await page.getByRole("button", { name: `Save ${name}`, exact: true }).click();
-    await expect(page.getByRole("button", { name: `Save ${name}`, exact: true })).toHaveAttribute("aria-pressed", "true");
-  }
+    await expect(page.getByRole("status").filter({ hasText: `${name} was saved to My vendors.` })).toBeAttached();
+  };
+  await page.goto("/app/vendors?category=bakers");
+  await save("Sweet Layers Bakery");
+  await save("Sugar & Lace Cakes");
   await page.goto("/app/vendors?category=florists");
-  const florist = page.getByRole("button", { name: "Save Peony & Thistle Florals", exact: true });
-  await florist.click();
-  // Wait for the save itself before checking the count.
-  await expect(florist).toHaveAttribute("aria-pressed", "true");
+  await save("Peony & Thistle Florals");
   await page.reload();
   await expect(page.getByRole("link", { name: "My vendors (3)" })).toBeVisible();
   return eventUrl;
