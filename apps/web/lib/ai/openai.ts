@@ -24,6 +24,18 @@ export function openAiSettings(): OpenAiSettings | null {
 
 export class AiDraftError extends Error {}
 
+/**
+ * OpenAI's own reason, for the server log (e.g. "model_not_found: The model
+ * `x` does not exist or you do not have access to it."). Left out for 401,
+ * whose message quotes part of the key.
+ */
+async function errorReason(res: Response): Promise<string> {
+  if (res.status === 401) return "";
+  const body = (await res.json().catch(() => null)) as { error?: { code?: string | null; message?: string } } | null;
+  const reason = [body?.error?.code, body?.error?.message].filter(Boolean).join(": ");
+  return reason ? ` (${reason.slice(0, 300)})` : "";
+}
+
 type ResponsesOutput = {
   status?: string;
   output?: { type?: string; content?: { type?: string; text?: string; refusal?: string }[] }[];
@@ -56,7 +68,7 @@ export async function generateInquiryEmail(
   } catch (e) {
     throw new AiDraftError(`OpenAI request failed: ${(e as Error).name}`);
   }
-  if (!res.ok) throw new AiDraftError(`OpenAI answered ${res.status}`);
+  if (!res.ok) throw new AiDraftError(`OpenAI answered ${res.status}${await errorReason(res)}`);
 
   const data = (await res.json().catch(() => null)) as ResponsesOutput | null;
   if (!data || data.status !== "completed") throw new AiDraftError(`OpenAI response ${data?.status ?? "unreadable"}`);
