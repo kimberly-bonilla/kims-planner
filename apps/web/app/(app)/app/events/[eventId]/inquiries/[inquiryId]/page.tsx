@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { inquiryStatusLabel, midSentence, vendorCategoryLabel } from "@kims-planner/core";
+import { inquiryStatusLabel, inquiryStep, midSentence, vendorCategoryLabel } from "@kims-planner/core";
 import { DeleteInquiryButton } from "@/components/inquiries/delete-inquiry-button";
+import { EmailDraftEditor } from "@/components/inquiries/email-draft-editor";
 import { InquiryForm } from "@/components/inquiries/inquiry-form";
 import { PhotoUploader } from "@/components/inquiries/photo-uploader";
 import { StepIndicator } from "@/components/inquiries/step-indicator";
 import { UpgradePrompt } from "@/components/premium/upgrade-prompt";
+import { openAiSettings } from "@/lib/ai/openai";
 import { getEventAccess } from "@/lib/event-access";
 import { getEventOr404 } from "@/lib/events";
 import { getInquiryOr404 } from "@/lib/inquiries";
@@ -14,7 +16,10 @@ export const metadata: Metadata = { title: "Inquiry" };
 
 type Params = { params: Promise<{ eventId: string; inquiryId: string }> };
 
-/** The inquiry builder, step 1: details, notes, questions and photos (OUT-2, OUT-3). */
+/**
+ * The inquiry builder: details, notes, questions and photos (OUT-2, OUT-3),
+ * then the email, written by AI, edited and approved (OUT-4, OUT-5).
+ */
 export default async function InquiryPage({ params }: Params) {
   const { eventId, inquiryId } = await params;
   const event = await getEventOr404(eventId);
@@ -29,7 +34,7 @@ export default async function InquiryPage({ params }: Params) {
       </Link>
       <div className="flex flex-col gap-3">
         <h1 className="font-serif text-3xl text-plum md:text-4xl">Inquiry to {midSentence(category)}</h1>
-        <StepIndicator current={0} />
+        <StepIndicator current={inquiryStep(inquiry.status, inquiry.draftEmail !== null)} />
       </div>
 
       <section aria-labelledby="recipients-heading" className="flex flex-col gap-2 rounded-lg border border-rosy/40 bg-white p-5 shadow-sm">
@@ -50,16 +55,42 @@ export default async function InquiryPage({ params }: Params) {
 
       {!access.premium ? (
         <UpgradePrompt title="Get Premium again to finish this inquiry" description="Your draft and photos are saved. With Premium you can edit it and send it to these vendors." />
-      ) : inquiry.status !== "draft" ? (
+      ) : inquiry.status !== "draft" && !inquiry.approvedEmail ? (
         <p className="rounded-md bg-white p-4 text-sm text-plum">This inquiry is {inquiryStatusLabel(inquiry.status).toLowerCase()} and can&rsquo;t be changed.</p>
       ) : null}
+
+      {inquiry.status !== "draft" && inquiry.approvedEmail && (
+        <section aria-labelledby="approved-heading" className="flex flex-col gap-4 rounded-lg border border-rosy/40 bg-white p-5 shadow-sm">
+          <div className="flex flex-col gap-1">
+            <h2 id="approved-heading" className="font-serif text-xl text-plum">
+              Your approved email
+            </h2>
+            <p data-testid="inquiry-status" className="text-sm text-cloak">
+              {inquiryStatusLabel(inquiry.status)}.{" "}
+              {inquiry.status === "approved" ? "Nothing has been sent yet. Sending to your vendors is coming soon." : null}
+            </p>
+          </div>
+          <div className="flex flex-col gap-3 rounded-md bg-ivory p-4 text-plum">
+            <p>
+              <span className="font-medium">Subject:</span> {inquiry.approvedEmail.subject}
+            </p>
+            <p className="whitespace-pre-wrap break-words">{inquiry.approvedEmail.body}</p>
+          </div>
+        </section>
+      )}
 
       {editable && (
         <>
           <InquiryForm eventId={event.id} inquiryId={inquiry.id} details={inquiry.details} notes={inquiry.notes} questions={inquiry.questions} />
           <PhotoUploader eventId={event.id} inquiryId={inquiry.id} attachments={inquiry.attachments} />
-          <div className="flex flex-col gap-3 rounded-lg border border-rosy/40 bg-ivory p-5 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-plum">Next, we&rsquo;ll write the email for you to review. Coming soon: your draft is saved until then.</p>
+          <EmailDraftEditor
+            eventId={event.id}
+            inquiryId={inquiry.id}
+            draft={inquiry.draftEmail}
+            vendorNames={inquiry.vendors.map((v) => v.name)}
+            aiAvailable={openAiSettings() !== null}
+          />
+          <div className="flex justify-end">
             <DeleteInquiryButton eventId={event.id} inquiryId={inquiry.id} />
           </div>
         </>

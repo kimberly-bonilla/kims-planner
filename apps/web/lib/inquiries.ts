@@ -77,6 +77,10 @@ export type Inquiry = {
   notes: string;
   questions: string[];
   updated_at: string;
+  /** The email being edited (AI-written, then the user's edits), if any. */
+  draftEmail: { subject: string; body: string } | null;
+  /** The text the user approved. */
+  approvedEmail: { subject: string; body: string } | null;
   vendors: { id: string; name: string; city: string }[];
   attachments: Attachment[];
 };
@@ -90,6 +94,10 @@ type InquiryRow = {
   notes: string;
   questions: string[];
   updated_at: string;
+  draft_email_subject: string | null;
+  draft_email_body: string | null;
+  approved_email_subject: string | null;
+  approved_email_body: string | null;
   inquiry_vendors: { id: string; saved_vendor: { vendor: { business_name: string; city: string } | null } | null }[];
   inquiry_attachments: { id: string; kind: AttachmentKind; storage_path: string; created_at: string }[];
 };
@@ -101,7 +109,7 @@ export const getInquiryOr404 = cache(async (eventId: string, inquiryId: string):
   const { data, error } = await supabase
     .from("inquiries")
     .select(
-      "id, event_id, category, status, event_details, notes, questions, updated_at, inquiry_vendors(id, saved_vendor:saved_vendors(vendor:vendors(business_name, city))), inquiry_attachments(id, kind, storage_path, created_at)",
+      "id, event_id, category, status, event_details, notes, questions, updated_at, draft_email_subject, draft_email_body, approved_email_subject, approved_email_body, inquiry_vendors(id, saved_vendor:saved_vendors(vendor:vendors(business_name, city))), inquiry_attachments(id, kind, storage_path, created_at)",
     )
     .eq("id", inquiryId)
     .eq("event_id", eventId)
@@ -130,6 +138,14 @@ export const getInquiryOr404 = cache(async (eventId: string, inquiryId: string):
     notes: data.notes,
     questions: data.questions,
     updated_at: data.updated_at,
+    draftEmail:
+      data.draft_email_subject !== null || data.draft_email_body !== null
+        ? { subject: data.draft_email_subject ?? "", body: data.draft_email_body ?? "" }
+        : null,
+    approvedEmail:
+      data.approved_email_subject !== null && data.approved_email_body !== null
+        ? { subject: data.approved_email_subject, body: data.approved_email_body }
+        : null,
     vendors: data.inquiry_vendors
       .flatMap((v) => (v.saved_vendor?.vendor ? [{ id: v.id, name: v.saved_vendor.vendor.business_name, city: v.saved_vendor.vendor.city }] : []))
       .sort((a, b) => a.name.localeCompare(b.name)),

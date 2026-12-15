@@ -30,7 +30,7 @@ export function inquiryStatusLabel(status: InquiryStatus): string {
   return STATUS_LABELS[status];
 }
 
-/** The builder's steps (StepIndicator). Slice 14 builds the first. */
+/** The builder's steps (StepIndicator). See inquiryStep in inquiry-email.ts. */
 export const INQUIRY_STEPS = ["Details", "Draft", "Review", "Sent"] as const;
 
 export const ATTACHMENT_KINDS = ["photo", "palette"] as const;

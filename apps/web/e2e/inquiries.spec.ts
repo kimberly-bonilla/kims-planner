@@ -177,6 +177,98 @@ test("Premium: build an inquiry to several bakers with photos (OUT-1…OUT-3)", 
   await expect(page.getByText("No inquiries yet.")).toBeVisible();
 });
 
+test("Premium: AI writes the email, the user edits and approves it (OUT-4, OUT-5)", async ({ page }, testInfo) => {
+  const userId = await signIn(page, `email-${testInfo.project.name}`);
+  const eventUrl = await createEventWithVendors(page);
+  await startTrial(userId);
+
+  await page.goto(`${eventUrl}/inquiries/new?category=bakers`);
+  const bakers = page.getByTestId("contact-bakers");
+  await bakers.getByLabel(/Sweet Layers Bakery/).check();
+  await bakers.getByLabel(/Sugar & Lace Cakes/).check();
+  await bakers.getByRole("button", { name: "Write to 2 bakers" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Inquiry to bakers" })).toBeVisible();
+  const inquiryUrl = page.url();
+  const inquiryId = inquiryUrl.split("/").pop()!;
+  const steps = page.getByRole("list", { name: "Inquiry steps" });
+  await expect(steps.locator('[aria-current="step"]')).toContainText("Details");
+
+  // An AI error keeps the user's details and offers "Try again".
+  await page.getByLabel("Notes for the vendors").fill("MOCK_FAIL");
+  await expect(page.getByTestId("save-status")).toHaveText("All changes saved", { timeout: 10_000 });
+  await page.getByRole("button", { name: "Write my email" }).click();
+  const alert = page.getByRole("alert").filter({ hasText: "couldn't write the email" });
+  await expect(alert).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByLabel("Notes for the vendors")).toHaveValue("MOCK_FAIL");
+
+  await page.getByLabel("Notes for the vendors").fill("Three tiers, sage green and ivory.");
+  await expect(page.getByTestId("save-status")).toHaveText("All changes saved", { timeout: 10_000 });
+  await alert.getByRole("button", { name: "Try again" }).click();
+
+  // The draft mentions the event and asks the user's questions.
+  const subject = page.getByLabel("Subject");
+  const message = page.getByLabel("Message");
+  await expect(subject).toHaveValue("Inquiry about our wedding on Thursday, June 15, 2028", { timeout: 15_000 });
+  await expect(message).toHaveValue(/1\. Are you available on our date\?/);
+  await expect(message).toHaveValue(/Thank you,\nJordan Reyes$/);
+  await expect(steps.locator('[aria-current="step"]')).toContainText("Draft");
+  await expectNoA11yViolations(page);
+  // The OpenAI key stays on the server.
+  expect(await page.content()).not.toContain("test-openai-key");
+
+  // Edits save themselves and survive a reload.
+  await message.fill(`${await message.inputValue()}\n\nP.S. We love lemon.`);
+  await subject.fill("Cake for our wedding, June 15, 2028");
+  await expect(page.getByTestId("email-save-status")).toHaveText("All changes saved", { timeout: 10_000 });
+  await page.reload();
+  await expect(page.getByLabel("Subject")).toHaveValue("Cake for our wedding, June 15, 2028");
+  await expect(page.getByLabel("Message")).toHaveValue(/P\.S\. We love lemon\.$/);
+
+  // "Write a new version" asks first; keeping this one changes nothing.
+  await page.getByRole("button", { name: "Write a new version" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Keep this one" }).click();
+  await expect(page.getByLabel("Message")).toHaveValue(/P\.S\. We love lemon\.$/);
+
+  // Approve: lists the vendors, then stores the user's text, not the AI's.
+  await page.getByRole("button", { name: "Approve email" }).click();
+  const dialog = page.getByRole("dialog", { name: "Approve this email?" });
+  await expect(dialog.getByRole("list", { name: "Vendors" })).toContainText("Sugar & Lace Cakes");
+  await expect(dialog.getByRole("list", { name: "Vendors" })).toContainText("Sweet Layers Bakery");
+  await expectNoA11yViolations(page);
+  await dialog.getByRole("button", { name: "Approve email" }).click();
+  await expect(page.getByRole("heading", { name: "Your approved email" })).toBeVisible();
+  await expect(page.getByTestId("inquiry-status")).toContainText("Approved. Nothing has been sent yet.");
+  await expect(page.getByText("P.S. We love lemon.")).toBeVisible();
+  await expect(page.getByLabel("Message")).toHaveCount(0);
+  await expect(steps.locator('[aria-current="step"]')).toContainText("Review");
+  const { data: row } = await service()
+    .from("inquiries")
+    .select("status, approved_email_subject, approved_email_body")
+    .eq("id", inquiryId)
+    .single();
+  expect(row?.status).toBe("approved");
+  expect(row?.approved_email_subject).toBe("Cake for our wedding, June 15, 2028");
+  expect(row?.approved_email_body).toMatch(/P\.S\. We love lemon\.$/);
+  const { count: sent } = await service().from("inquiry_vendors").select("id", { count: "exact", head: true }).eq("inquiry_id", inquiryId).neq("send_status", "pending");
+  expect(sent).toBe(0);
+  await expectNoA11yViolations(page);
+
+  await page.goto(`${eventUrl}/inquiries`);
+  await expect(page.getByRole("link", { name: /Bakers: 2 vendors/ })).toContainText("Approved");
+
+  // The daily limit: a clear message, and the user can still write it themselves.
+  const today = new Date().toISOString().slice(0, 10);
+  const { error } = await service().from("ai_usage").upsert({ user_id: userId, day: today, kind: "inquiry_draft", count: 20 });
+  if (error) throw error;
+  await page.goto(`${eventUrl}/inquiries/new?category=florists`);
+  await page.getByTestId("contact-florists").getByLabel(/Peony & Thistle Florals/).check();
+  await page.getByRole("button", { name: "Write to 1 florist" }).click();
+  await page.getByRole("button", { name: "Write my email" }).click();
+  await expect(page.getByTestId("ai-limit")).toContainText("20 emails with AI today");
+  await page.getByRole("button", { name: "I’ll write it myself" }).click();
+  await expect(page.getByLabel("Subject")).toHaveValue("");
+});
+
 test("free plan: contacting vendors shows what Premium adds", async ({ page }, testInfo) => {
   await signIn(page, `free-${testInfo.project.name}`);
   const eventUrl = await createEventWithVendors(page);

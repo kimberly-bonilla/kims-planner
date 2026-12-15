@@ -5,7 +5,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import {
+  EMAIL_BODY_MAX_LENGTH,
+  EMAIL_SUBJECT_MAX_LENGTH,
   attachmentProblem,
+  buildInquiryPrompt,
+  emailDraftSchema,
+  inquiryEmailMessage,
+  readInquiryDetails,
   createInquiryMessage,
   draftToDetails,
   firstFieldErrors,
@@ -15,12 +21,14 @@ import {
   type InquiryDraftInput,
   type VendorCategory,
 } from "@kims-planner/core";
+import { AiDraftError, generateInquiryEmail, openAiSettings } from "@/lib/ai/openai";
 import { requireUser } from "@/lib/auth";
 import { getIsPremium } from "@/lib/billing/premium";
 import { READ_ONLY_EVENT_MESSAGE, isEventReadOnly } from "@/lib/event-access";
 import type { EventRow } from "@/lib/events";
 import type { FormState, SimpleResult } from "@/lib/form-state";
 import { INQUIRY_BUCKET, prefillDetailsFor } from "@/lib/inquiries";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 const uuid = z.uuid();
@@ -236,4 +244,124 @@ export async function deleteDraftInquiry(eventId: string, inquiryId: string): Pr
 
   refresh(eventId);
   redirect(`/app/events/${eventId}/inquiries`);
+}
+
+export type EmailResult = { ok: true; subject: string; body: string } | { ok: false; code: string; message: string };
+
+const fail = (code: string): EmailResult => ({ ok: false, code, message: inquiryEmailMessage(code) });
+
+/**
+ * Write the inquiry email with AI (OUT-4) and save it as the draft. Server
+ * only: the OpenAI key never reaches the browser. Uses one of the user's
+ * daily AI drafts, given back if the AI call fails.
+ */
+export async function draftInquiryEmail(eventId: string, inquiryId: string): Promise<EmailResult> {
+  const user = await requireUser();
+  if (!uuid.safeParse(eventId).success || !uuid.safeParse(inquiryId).success) return fail("inquiry_not_allowed");
+  const problem = await writeProblem(eventId);
+  if (problem) return { ok: false, code: "inquiry_not_allowed", message: problem };
+  const settings = openAiSettings();
+  if (!settings) return fail("ai_not_configured");
+
+  const supabase = await createClient();
+  const { data: inquiry } = await supabase
+    .from("inquiries")
+    .select("status, category, event_details, notes, questions, inquiry_attachments(kind)")
+    .eq("id", inquiryId)
+    .eq("event_id", eventId)
+    .maybeSingle<{
+      status: string;
+      category: VendorCategory;
+      event_details: unknown;
+      notes: string;
+      questions: string[];
+      inquiry_attachments: { kind: string }[];
+    }>();
+  if (!inquiry || inquiry.status !== "draft") return fail("inquiry_not_allowed");
+
+  const { data: allowed, error: quotaError } = await supabase.rpc("use_ai_quota", { usage_kind: "inquiry_draft" });
+  if (quotaError) return fail("ai_failed");
+  if (allowed !== true) return fail("ai_limit");
+
+  const kinds = inquiry.inquiry_attachments.map((a) => a.kind);
+  const prompt = buildInquiryPrompt({
+    category: inquiry.category,
+    details: readInquiryDetails(inquiry.event_details),
+    notes: inquiry.notes,
+    questions: inquiry.questions,
+    photoCount: kinds.filter((k) => k === "photo").length,
+    paletteCount: kinds.filter((k) => k === "palette").length,
+    senderName: user.name,
+  });
+
+  let draft;
+  try {
+    draft = await generateInquiryEmail(settings, prompt);
+  } catch (e) {
+    if (!(e instanceof AiDraftError)) throw e;
+    console.error("Inquiry email draft failed:", e.message);
+    // Errors shouldn't use up the daily limit.
+    await createAdminClient()?.rpc("refund_ai_quota", { target_user_id: user.id, usage_kind: "inquiry_draft" });
+    return fail("ai_failed");
+  }
+
+  const { data: saved } = await supabase
+    .from("inquiries")
+    .update({ draft_email_subject: draft.subject, draft_email_body: draft.body })
+    .eq("id", inquiryId)
+    .eq("event_id", eventId)
+    .eq("status", "draft")
+    .select("id");
+  if (!saved?.length) return fail("inquiry_not_allowed");
+  refresh(eventId);
+  return { ok: true, subject: draft.subject, body: draft.body };
+}
+
+const emailEditSchema = z.object({
+  subject: z.string().max(EMAIL_SUBJECT_MAX_LENGTH),
+  body: z.string().max(EMAIL_BODY_MAX_LENGTH),
+});
+
+/** Autosave the user's edits to the draft email (OUT-5). Empty is allowed while editing. */
+export async function saveEmailDraft(eventId: string, inquiryId: string, subject: string, body: string): Promise<SimpleResult> {
+  await requireUser();
+  const parsed = emailEditSchema.safeParse({ subject, body });
+  if (!uuid.safeParse(eventId).success || !uuid.safeParse(inquiryId).success) return { ok: false, message: inquiryEmailMessage("inquiry_not_allowed") };
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "That's too long." };
+  const problem = await writeProblem(eventId);
+  if (problem) return { ok: false, message: problem };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("inquiries")
+    .update({ draft_email_subject: parsed.data.subject, draft_email_body: parsed.data.body })
+    .eq("id", inquiryId)
+    .eq("event_id", eventId)
+    .eq("status", "draft")
+    .select("id");
+  if (error || !data?.length) return { ok: false, message: inquiryEmailMessage("inquiry_not_allowed") };
+  return { ok: true };
+}
+
+/**
+ * Approve the email the user edited (not the AI's version) and lock the
+ * inquiry (OUT-5). Nothing is sent yet.
+ */
+export async function approveInquiry(eventId: string, inquiryId: string, subject: string, body: string): Promise<SimpleResult> {
+  await requireUser();
+  if (!uuid.safeParse(eventId).success || !uuid.safeParse(inquiryId).success) return { ok: false, message: inquiryEmailMessage("inquiry_not_allowed") };
+  const parsed = emailDraftSchema.safeParse({ subject, body });
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? inquiryEmailMessage("inquiry_email_invalid") };
+  const problem = await writeProblem(eventId);
+  if (problem) return { ok: false, message: problem };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("approve_inquiry", {
+    target_inquiry_id: inquiryId,
+    subject: parsed.data.subject,
+    body: parsed.data.body,
+  });
+  if (error) return { ok: false, message: inquiryEmailMessage(error.message) };
+  refresh(eventId);
+  return { ok: true };
 }
