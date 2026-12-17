@@ -26,6 +26,12 @@ export default defineConfig({
       reuseExistingServer: !isCI,
     },
     {
+      // Stands in for Resend so tests never send real email (e2e/mock-resend.mjs).
+      command: "node e2e/mock-resend.mjs",
+      url: "http://localhost:3998/",
+      reuseExistingServer: !isCI,
+    },
+    {
       // CI builds first, then serves the production build.
       command: isCI ? "npm run start" : "npm run dev",
       url: `http://localhost:${PORT}/api/health`,
@@ -35,6 +41,10 @@ export default defineConfig({
         OPENAI_API_KEY: "test-openai-key",
         OPENAI_MODEL: "mock-model",
         OPENAI_BASE_URL: "http://localhost:3999/v1",
+        RESEND_API_KEY: "test-resend-key",
+        RESEND_API_URL: "http://localhost:3998",
+        EMAIL_FROM_ADDRESS: "outreach@kimsplanner.test",
+        EMAIL_REPLY_DOMAIN: "reply.kimsplanner.test",
       },
     },
   ],

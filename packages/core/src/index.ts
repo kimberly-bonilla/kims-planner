@@ -16,3 +16,4 @@ export * from "./notifications";
 export * from "./premium";
 export * from "./inquiries";
 export * from "./inquiry-email";
+export * from "./inquiry-send";

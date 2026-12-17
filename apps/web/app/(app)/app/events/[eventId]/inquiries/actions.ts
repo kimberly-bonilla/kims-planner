@@ -12,6 +12,7 @@ import {
   emailDraftSchema,
   inquiryEmailMessage,
   readInquiryDetails,
+  sendMessage,
   createInquiryMessage,
   draftToDetails,
   firstFieldErrors,
@@ -28,6 +29,7 @@ import { READ_ONLY_EVENT_MESSAGE, isEventReadOnly } from "@/lib/event-access";
 import type { EventRow } from "@/lib/events";
 import type { FormState, SimpleResult } from "@/lib/form-state";
 import { INQUIRY_BUCKET, prefillDetailsFor } from "@/lib/inquiries";
+import { emailSettings, sendToClaimed, type ClaimedVendor } from "@/lib/inquiry-send";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -364,4 +366,85 @@ export async function approveInquiry(eventId: string, inquiryId: string, subject
   if (error) return { ok: false, message: inquiryEmailMessage(error.message) };
   refresh(eventId);
   return { ok: true };
+}
+
+const SEND_CODES = [
+  "send_limit_day",
+  "send_limit_hour",
+  "inquiry_not_approved",
+  "inquiry_vendor_count",
+  "send_not_retryable",
+  "inquiry_not_allowed",
+] as const;
+const sendError = (message: string | undefined) => sendMessage(SEND_CODES.find((c) => message?.includes(c)));
+
+function refreshSent(eventId: string) {
+  refresh(eventId);
+  revalidatePath(`/app/events/${eventId}/vendors`);
+  revalidatePath(`/app/events/${eventId}/hub`);
+}
+
+/** The approved text, and the sender's name, for an inquiry being sent. */
+async function approvedEmailFor(eventId: string, inquiryId: string) {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("inquiries")
+    .select("approved_email_subject, approved_email_body")
+    .eq("id", inquiryId)
+    .eq("event_id", eventId)
+    .maybeSingle<{ approved_email_subject: string | null; approved_email_body: string | null }>();
+  if (!data?.approved_email_subject || !data.approved_email_body) return null;
+  return { subject: data.approved_email_subject, body: data.approved_email_body };
+}
+
+function summary(sent: number, failed: number): SimpleResult {
+  if (failed === 0) return { ok: true, message: `Sent to ${sent} ${sent === 1 ? "vendor" : "vendors"}.` };
+  if (sent === 0) return { ok: false, message: "The email couldn't be sent. Try again from the list below." };
+  return { ok: true, message: `Sent to ${sent} of ${sent + failed} vendors. Retry the others from the list below.` };
+}
+
+/**
+ * Send the approved inquiry: one email per vendor, each with its own reply
+ * address (OUT-6). The database claims every unsent vendor first, so a
+ * second click sends nothing, and enforces the daily and hourly limits.
+ */
+export async function sendInquiry(eventId: string, inquiryId: string): Promise<SimpleResult> {
+  const user = await requireUser();
+  if (!uuid.safeParse(eventId).success || !uuid.safeParse(inquiryId).success) return { ok: false, message: sendError("inquiry_not_allowed") };
+  const problem = await writeProblem(eventId);
+  if (problem) return { ok: false, message: problem };
+  const settings = emailSettings();
+  if (!settings) return { ok: false, message: sendMessage("send_not_configured") };
+  const email = await approvedEmailFor(eventId, inquiryId);
+  if (!email) return { ok: false, message: sendError("inquiry_not_approved") };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("start_inquiry_send", { target_inquiry_id: inquiryId });
+  const claimed = data as ClaimedVendor[] | null;
+  if (error || !claimed) return { ok: false, message: sendError(error?.message) };
+
+  const { sent, failed } = await sendToClaimed(settings, claimed, { id: inquiryId, ...email, senderName: user.name });
+  refreshSent(eventId);
+  return summary(sent, failed);
+}
+
+/** Try one vendor again after a failed send. */
+export async function retryVendorSend(eventId: string, inquiryId: string, inquiryVendorId: string): Promise<SimpleResult> {
+  const user = await requireUser();
+  if (![eventId, inquiryId, inquiryVendorId].every((id) => uuid.safeParse(id).success)) return { ok: false, message: sendError("inquiry_not_allowed") };
+  const problem = await writeProblem(eventId);
+  if (problem) return { ok: false, message: problem };
+  const settings = emailSettings();
+  if (!settings) return { ok: false, message: sendMessage("send_not_configured") };
+  const email = await approvedEmailFor(eventId, inquiryId);
+  if (!email) return { ok: false, message: sendError("send_not_retryable") };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("start_vendor_retry", { target_inquiry_vendor_id: inquiryVendorId });
+  const claimed = data as ClaimedVendor[] | null;
+  if (error || !claimed) return { ok: false, message: sendError(error?.message) };
+
+  const { sent, failed } = await sendToClaimed(settings, claimed, { id: inquiryId, ...email, senderName: user.name });
+  refreshSent(eventId);
+  return summary(sent, failed);
 }

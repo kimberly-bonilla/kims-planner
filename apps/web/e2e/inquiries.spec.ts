@@ -269,6 +269,87 @@ test("Premium: AI writes the email, the user edits and approves it (OUT-4, OUT-5
   await expect(page.getByLabel("Subject")).toHaveValue("");
 });
 
+test("Premium: send the approved inquiry to each vendor, retry a failure (OUT-6)", async ({ page }, testInfo) => {
+  const userId = await signIn(page, `send-${testInfo.project.name}`);
+  const eventUrl = await createEventWithVendors(page);
+  await startTrial(userId);
+  const subject = `Cake inquiry ${testInfo.project.name} ${Date.now()}`;
+  const mock = "http://localhost:3998";
+
+  await page.goto(`${eventUrl}/inquiries/new?category=bakers`);
+  const bakers = page.getByTestId("contact-bakers");
+  await bakers.getByLabel(/Sweet Layers Bakery/).check();
+  await bakers.getByLabel(/Sugar & Lace Cakes/).check();
+  await bakers.getByRole("button", { name: "Write to 2 bakers" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Inquiry to bakers" })).toBeVisible();
+  const inquiryId = page.url().split("/").pop()!;
+
+  // One palette goes along as an attachment.
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Add a colour palette" }).click();
+  await (await chooser).setFiles({ name: "palette.png", mimeType: "image/png", buffer: png(60, 40, [167, 163, 118]) });
+  await expect(page.getByRole("img", { name: "Colour palette 1" })).toBeVisible({ timeout: 15_000 });
+
+  await page.getByRole("button", { name: "I’ll write it myself" }).click();
+  await page.getByLabel("Subject").fill(subject);
+  await page.getByLabel("Message").fill("Hello,\n\nWe'd love a three-tier cake.\n\nThank you,\nJordan Reyes");
+  await page.getByRole("button", { name: "Approve email" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Approve email" }).click();
+  await expect(page.getByTestId("inquiry-status")).toContainText("Approved. Nothing has been sent yet.");
+
+  // Sugar & Lace's first send fails.
+  await fetch(`${mock}/fail-once`, { method: "POST", body: JSON.stringify({ to: "orders@sugarandlace.example.com", subject }) });
+  await page.getByRole("button", { name: "Send to 2 vendors" }).click();
+  const confirm = page.getByRole("dialog", { name: "Send to 2 vendors?" });
+  await expect(confirm.getByRole("list", { name: "Vendors" })).toContainText("Sugar & Lace Cakes");
+  await expectNoA11yViolations(page);
+  await confirm.getByRole("button", { name: "Send now" }).click();
+  await expect(page.getByTestId("send-result")).toContainText("Sent to 1 of 2 vendors.", { timeout: 30_000 });
+  const list = page.getByRole("list", { name: "Sending to" });
+  await expect(list.getByRole("listitem").filter({ hasText: "Sweet Layers Bakery" })).toContainText("Sent");
+  await expect(list.getByRole("listitem").filter({ hasText: "Sugar & Lace Cakes" })).toContainText("Failed");
+  await expect(page.getByTestId("inquiry-status")).toContainText("Sent.");
+  await expect(page.getByRole("button", { name: /^Send to/ })).toHaveCount(0);
+  await expectNoA11yViolations(page);
+
+  await page.getByRole("button", { name: "Retry Sugar & Lace Cakes" }).click();
+  await expect(page.getByTestId("send-result")).toContainText("Sent to 1 vendor.", { timeout: 30_000 });
+  await expect(list.getByRole("listitem").filter({ hasText: "Sugar & Lace Cakes" })).toContainText("Sent");
+
+  // Two separate emails, each with its own reply address; nothing sent twice.
+  const sent = (await (await fetch(`${mock}/sent?subject=${encodeURIComponent(subject)}`)).json()) as {
+    from: string;
+    to: string[];
+    reply_to: string;
+    text: string;
+    attachments: { filename: string; bytes: number }[];
+  }[];
+  expect(sent.map((e) => e.to.join()).sort()).toEqual(["hello@sweetlayers.example.com", "orders@sugarandlace.example.com"]);
+  expect(new Set(sent.map((e) => e.reply_to)).size).toBe(2);
+  const { data: tokens } = await service().from("inquiry_vendors").select("reply_token").eq("inquiry_id", inquiryId);
+  expect(sent.map((e) => e.reply_to).sort()).toEqual(tokens!.map((t) => `reply+${t.reply_token}@reply.kimsplanner.test`).sort());
+  for (const email of sent) {
+    expect(email.from).toBe(`"Jordan Reyes via Kim's Planner" <outreach@kimsplanner.test>`);
+    expect(email.text).toContain("We'd love a three-tier cake.");
+    expect(email.text).toContain("Sent with Kim's Planner on behalf of Jordan Reyes.");
+    expect(email.attachments).toHaveLength(1);
+    expect(email.attachments[0]!.filename).toBe("colour-palette-1.jpg");
+  }
+
+  // Both vendors are now Contacted.
+  const { data: statuses } = await service().from("inquiry_vendors").select("saved_vendor:saved_vendors(status)").eq("inquiry_id", inquiryId);
+  expect(statuses!.map((s) => (s.saved_vendor as unknown as { status: string }).status)).toEqual(["contacted", "contacted"]);
+
+  // The sent email is in Messages.
+  await page.goto(`${eventUrl}/hub`);
+  const conversations = page.getByRole("list", { name: "Conversations" });
+  await expect(conversations.getByRole("listitem").filter({ hasText: "Sweet Layers Bakery" }).first()).toBeVisible();
+  await expect(conversations.locator("summary")).toHaveCount(2);
+  await conversations.locator("summary").filter({ hasText: "Sweet Layers Bakery" }).click();
+  await expect(page.getByRole("list", { name: "Messages with Sweet Layers Bakery" })).toContainText("We'd love a three-tier cake.");
+  await expectNoA11yViolations(page);
+});
+
 test("free plan: contacting vendors shows what Premium adds", async ({ page }, testInfo) => {
   await signIn(page, `free-${testInfo.project.name}`);
   const eventUrl = await createEventWithVendors(page);
