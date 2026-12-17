@@ -12,6 +12,7 @@ import {
   type AttachmentKind,
   type InquiryDetails,
   type InquiryStatus,
+  type SendStatus,
   type VendorCategory,
 } from "@kims-planner/core";
 import { getBudget } from "@/lib/budget";
@@ -37,7 +38,7 @@ type SummaryRow = {
   category: VendorCategory;
   status: InquiryStatus;
   updated_at: string;
-  inquiry_vendors: { saved_vendor: { vendor: { business_name: string } | null } | null }[];
+  inquiry_vendors: { vendor_name: string | null; saved_vendor: { vendor: { business_name: string } | null } | null }[];
   inquiry_attachments: { count: number }[];
 };
 
@@ -47,7 +48,7 @@ export const getInquiries = cache(async (eventId: string): Promise<InquirySummar
   const { data, error } = await supabase
     .from("inquiries")
     .select(
-      "id, category, status, updated_at, inquiry_vendors(saved_vendor:saved_vendors(vendor:vendors(business_name))), inquiry_attachments(count)",
+      "id, category, status, updated_at, inquiry_vendors(vendor_name, saved_vendor:saved_vendors(vendor:vendors(business_name))), inquiry_attachments(count)",
     )
     .eq("event_id", eventId)
     .order("updated_at", { ascending: false })
@@ -59,7 +60,7 @@ export const getInquiries = cache(async (eventId: string): Promise<InquirySummar
     status: row.status,
     updated_at: row.updated_at,
     vendorNames: row.inquiry_vendors
-      .map((v) => v.saved_vendor?.vendor?.business_name)
+      .map((v) => v.saved_vendor?.vendor?.business_name ?? v.vendor_name)
       .filter((n): n is string => Boolean(n))
       .sort((a, b) => a.localeCompare(b)),
     photoCount: row.inquiry_attachments[0]?.count ?? 0,
@@ -81,8 +82,17 @@ export type Inquiry = {
   draftEmail: { subject: string; body: string } | null;
   /** The text the user approved. */
   approvedEmail: { subject: string; body: string } | null;
-  vendors: { id: string; name: string; city: string }[];
+  vendors: InquiryVendor[];
   attachments: Attachment[];
+};
+
+export type InquiryVendor = {
+  id: string;
+  name: string;
+  city: string;
+  sendStatus: SendStatus;
+  sentAt: string | null;
+  error: string | null;
 };
 
 type InquiryRow = {
@@ -98,7 +108,14 @@ type InquiryRow = {
   draft_email_body: string | null;
   approved_email_subject: string | null;
   approved_email_body: string | null;
-  inquiry_vendors: { id: string; saved_vendor: { vendor: { business_name: string; city: string } | null } | null }[];
+  inquiry_vendors: {
+    id: string;
+    send_status: SendStatus;
+    sent_at: string | null;
+    error: string | null;
+    vendor_name: string | null;
+    saved_vendor: { vendor: { business_name: string; city: string } | null } | null;
+  }[];
   inquiry_attachments: { id: string; kind: AttachmentKind; storage_path: string; created_at: string }[];
 };
 
@@ -109,7 +126,7 @@ export const getInquiryOr404 = cache(async (eventId: string, inquiryId: string):
   const { data, error } = await supabase
     .from("inquiries")
     .select(
-      "id, event_id, category, status, event_details, notes, questions, updated_at, draft_email_subject, draft_email_body, approved_email_subject, approved_email_body, inquiry_vendors(id, saved_vendor:saved_vendors(vendor:vendors(business_name, city))), inquiry_attachments(id, kind, storage_path, created_at)",
+      "id, event_id, category, status, event_details, notes, questions, updated_at, draft_email_subject, draft_email_body, approved_email_subject, approved_email_body, inquiry_vendors(id, send_status, sent_at, error, vendor_name, saved_vendor:saved_vendors(vendor:vendors(business_name, city))), inquiry_attachments(id, kind, storage_path, created_at)",
     )
     .eq("id", inquiryId)
     .eq("event_id", eventId)
@@ -147,7 +164,13 @@ export const getInquiryOr404 = cache(async (eventId: string, inquiryId: string):
         ? { subject: data.approved_email_subject, body: data.approved_email_body }
         : null,
     vendors: data.inquiry_vendors
-      .flatMap((v) => (v.saved_vendor?.vendor ? [{ id: v.id, name: v.saved_vendor.vendor.business_name, city: v.saved_vendor.vendor.city }] : []))
+      .flatMap((v) => {
+        // A contacted vendor removed from My vendors keeps its conversation, by the name it had.
+        const name = v.saved_vendor?.vendor?.business_name ?? v.vendor_name;
+        return name
+          ? [{ id: v.id, name, city: v.saved_vendor?.vendor?.city ?? "", sendStatus: v.send_status, sentAt: v.sent_at, error: v.error }]
+          : [];
+      })
       .sort((a, b) => a.name.localeCompare(b.name)),
     attachments: files.map((f) => ({ id: f.id, kind: f.kind, path: f.storage_path, url: urls.get(f.storage_path) ?? null })),
   };
