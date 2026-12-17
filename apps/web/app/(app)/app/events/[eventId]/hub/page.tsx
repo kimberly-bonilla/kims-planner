@@ -69,7 +69,7 @@ export default async function HubPage({ params }: Params) {
                         key={m.id}
                         className={m.direction === "outbound" ? "self-end rounded-lg bg-chablis p-4 text-plum sm:max-w-[85%]" : "self-start rounded-lg bg-ivory p-4 text-plum sm:max-w-[85%]"}
                       >
-                        <p className="text-xs text-cloak">
+                        <p className="text-xs text-plum">
                           {m.direction === "outbound" ? "You" : c.vendorName} · {when.format(new Date(m.at))}
                         </p>
                         <p className="mt-1 font-medium">{m.subject}</p>
