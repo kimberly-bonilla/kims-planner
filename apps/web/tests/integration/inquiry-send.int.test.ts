@@ -86,7 +86,9 @@ describe.skipIf(!hasLocalSupabase)("sending inquiries (Slice 16)", () => {
     expect((await b.client.rpc("start_inquiry_send", { target_inquiry_id: id })).error?.message).toContain("inquiry_not_allowed");
     expect((await a.client.rpc("record_vendor_send", { target_inquiry_vendor_id: claimed[0]!.inquiry_vendor_id, succeeded: true, provider_id: "x", failure: null, from_address: "a", to_address: "b", message_subject: "c", message_body: "d" })).error).not.toBeNull();
 
-    for (const c of claimed) expect((await record(c.inquiry_vendor_id, true)).error).toBeNull();
+    // Recorded at the same moment, as the server does: the last one still settles the inquiry.
+    const results = await Promise.all(claimed.map((c) => record(c.inquiry_vendor_id, true)));
+    expect(results.map((r) => r.error)).toEqual([null, null]);
     const { data: inquiry } = await a.client.from("inquiries").select("status, sent_at").eq("id", id).single();
     expect(inquiry?.status).toBe("sent");
     expect(inquiry?.sent_at).not.toBeNull();
