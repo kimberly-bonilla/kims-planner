@@ -411,8 +411,10 @@ test("Premium: send the approved inquiry to each vendor, retry a failure (OUT-6)
   await expect(sweetSummary).toContainText("Replied");
   await sweetSummary.click();
   const thread = page.getByRole("list", { name: "Messages with Sweet Layers Bakery" });
-  await expect(thread.getByRole("listitem")).toHaveCount(2);
-  await expect(thread.getByRole("listitem").nth(1)).toContainText("Maria at Sweet Layers");
+  // The thread's own messages (the reply's file list is nested inside it).
+  const threadMessages = thread.locator(":scope > li");
+  await expect(threadMessages).toHaveCount(2);
+  await expect(threadMessages.nth(1)).toContainText("Maria at Sweet Layers");
   await expect(thread).toContainText("Yes, June 15 works. Our menu is attached.");
   await expect(thread).not.toContainText("wrote:");
   const file = thread.getByRole("link", { name: /Menu 2027\.pdf/ });
