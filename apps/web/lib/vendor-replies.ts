@@ -68,7 +68,8 @@ async function notifyByEmail(admin: SupabaseClient, reply: RecordedReply, replyT
   const result = await sendEmail(settings, { from: `"Kim's Planner" <${settings.fromAddress}>`, to, subject: email.subject, textBody: email.text }, [], "notification");
   if (!result.ok) throw new Error(result.error);
   if (reply.notificationId) {
-    await admin.from("notifications").update({ channels_sent: ["email"] }).eq("id", reply.notificationId);
+    const { error: markError } = await admin.rpc("mark_notification_sent", { target_notification_id: reply.notificationId, channel: "email" });
+    if (markError) throw new Error(`The email went out, but recording it failed: ${markError.message}`);
   }
 }
 

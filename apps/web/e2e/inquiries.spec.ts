@@ -383,7 +383,9 @@ test("Premium: send the approved inquiry to each vendor, retry a failure (OUT-6)
   expect((await deliver(received(emailId, [replyTo]))).status()).toBe(200);
   // An address that isn't a vendor's is kept aside, not lost.
   const strayId = `${emailId}-stray`;
-  expect((await deliver(received(strayId, [`reply+${"0".repeat(32)}@reply.kimsplanner.test`]))).status()).toBe(200);
+  const strayTo = `reply+${"0".repeat(32)}@reply.kimsplanner.test`;
+  await fetch(`${mock}/inbound`, { method: "POST", body: JSON.stringify({ id: strayId, from: "someone@example.com", to: [strayTo], subject: "Hello", text: "Hi" }) });
+  expect((await deliver(received(strayId, [strayTo]))).status()).toBe(200);
   const { data: stray } = await service().from("inbound_failures").select("reason").eq("provider_email_id", strayId);
   expect(stray).toEqual([{ reason: "unknown_reply_token" }]);
 
