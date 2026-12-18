@@ -424,7 +424,8 @@ test("Premium: send the approved inquiry to each vendor, retry a failure (OUT-6)
 
   // The notification links to Messages.
   await page.goto("/app/notifications");
-  await page.getByRole("button", { name: /Sweet Layers Bakery replied to your inquiry/ }).click();
+  // The notification itself (its Mark read and Delete buttons mention it too).
+  await page.getByRole("list", { name: "Notifications" }).getByRole("button", { name: /^Unread: Sweet Layers Bakery replied to your inquiry/ }).click();
   await expect(page).toHaveURL(new RegExp(`${eventUrl.replace(/^https?:\/\/[^/]+/, "")}/hub$`));
 });
 
