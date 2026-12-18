@@ -1,0 +1,124 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { adminClient, createSignedInUser, deleteUser, hasLocalSupabase, type TestUser } from "./helpers";
+
+const future = (days: number) => new Date(Date.now() + days * 864e5).toISOString();
+type Claimed = { inquiry_vendor_id: string; vendor_email: string; reply_token: string };
+type Reply = { message_id: string; inserted: boolean; owner_id: string; vendor_name: string; notification_id: string | null };
+
+const reply = (token: string, providerId: string, text = "Yes, June 15 works.") =>
+  adminClient().rpc("record_vendor_reply", {
+    token,
+    provider_id: providerId,
+    sender_email: "hello@sweetlayers.example.com",
+    sender_name: "Maria",
+    recipient_email: `reply+${token}@reply.kimsplanner.test`,
+    message_subject: "Re: Cake for June 15",
+    reply_text: text,
+    full_text: `${text}\n\nOn Tue, Jordan wrote:\n> Hello`,
+    message_html: null,
+    rfc_message_id: "<abc@mail.example.com>",
+    received_at: new Date().toISOString(),
+  });
+
+describe.skipIf(!hasLocalSupabase)("vendor replies (Slice 17)", () => {
+  let a: TestUser;
+  let b: TestUser;
+  let eventId: string;
+  let savedId: string;
+  let vendorId: string;
+  let claimed: Claimed;
+
+  beforeAll(async () => {
+    a = await createSignedInUser("Alice Example");
+    b = await createSignedInUser("Bob Example");
+    const { data: vendor, error } = await adminClient()
+      .from("vendors")
+      .insert({ business_name: `IT Reply Baker ${randomUUID().slice(0, 6)}`, category: "bakers", city: "Toronto", contact_email: "r1@example.com" })
+      .select("id")
+      .single();
+    if (error) throw error;
+    vendorId = vendor.id;
+    const { data: event } = await a.client.from("events").insert({ name: "Our Wedding", type: "wedding", event_date: "2028-06-15", currency: "cad" }).select("id").single();
+    eventId = event!.id;
+    const { data: saved } = await a.client.from("saved_vendors").insert({ event_id: eventId, vendor_id: vendorId }).select("id").single();
+    savedId = saved!.id;
+    await adminClient().rpc("apply_stripe_subscription", {
+      target_user_id: a.id,
+      customer_id: `cus_${a.id.slice(0, 8)}`,
+      subscription_id: `sub_${a.id.slice(0, 8)}`,
+      new_status: "active",
+      new_interval: "month",
+      new_currency: "cad",
+      new_trial_end: null,
+      new_period_end: future(30),
+      new_cancel_at_period_end: false,
+    });
+    const { data: id } = await a.client.rpc("create_inquiry", { target_event_id: eventId, saved_vendor_ids: [savedId] });
+    await a.client.rpc("approve_inquiry", { target_inquiry_id: id, subject: "Cake for June 15", body: "Hello" });
+    claimed = ((await a.client.rpc("start_inquiry_send", { target_inquiry_id: id })).data as Claimed[])[0]!;
+    await adminClient().rpc("record_vendor_send", {
+      target_inquiry_vendor_id: claimed.inquiry_vendor_id,
+      succeeded: true,
+      provider_id: `out-${randomUUID()}`,
+      failure: null,
+      from_address: "outreach@kimsplanner.test",
+      to_address: "r1@example.com",
+      message_subject: "Cake for June 15",
+      message_body: "Hello",
+    });
+  });
+
+  afterAll(async () => {
+    await deleteUser(a);
+    await deleteUser(b);
+    if (vendorId) await adminClient().from("vendors").delete().eq("id", vendorId);
+  });
+
+  it("only the server records replies", async () => {
+    const args = { token: claimed.reply_token, provider_id: "x", sender_email: "a", sender_name: null, recipient_email: "b", message_subject: "c", reply_text: "d", full_text: "d", message_html: null, rfc_message_id: null, received_at: null };
+    expect((await a.client.rpc("record_vendor_reply", args)).error).not.toBeNull();
+  });
+
+  it("a reply joins the conversation once, marks the vendor Replied and notifies only the owner", async () => {
+    const providerId = `in-${randomUUID()}`;
+    const [first, second] = await Promise.all([reply(claimed.reply_token, providerId), reply(claimed.reply_token, providerId)]);
+    const rows = [first, second].flatMap((r) => (r.data as Reply[] | null) ?? []);
+    expect(rows.filter((r) => r.inserted)).toHaveLength(1);
+    expect(rows[0]!.owner_id).toBe(a.id);
+
+    const { data: messages } = await a.client.from("messages").select("direction, body_text, from_name").eq("inquiry_vendor_id", claimed.inquiry_vendor_id).order("sent_or_received_at");
+    expect(messages).toEqual([
+      { direction: "outbound", body_text: "Hello", from_name: null },
+      { direction: "inbound", body_text: "Yes, June 15 works.", from_name: "Maria" },
+    ]);
+    expect((await a.client.from("saved_vendors").select("status").eq("id", savedId).single()).data?.status).toBe("replied");
+    const { data: notes } = await a.client.from("notifications").select("type, title, link").eq("type", "vendor_reply");
+    expect(notes).toHaveLength(1);
+    expect(notes![0]!.link).toBe(`/app/events/${eventId}/hub`);
+    expect((await b.client.from("messages").select("id")).data).toEqual([]);
+    expect((await b.client.from("notifications").select("id")).data).toEqual([]);
+  });
+
+  it("an unknown token records nothing", async () => {
+    const { data, error } = await reply("0".repeat(32), `in-${randomUUID()}`);
+    expect(error).toBeNull();
+    expect(data).toEqual([]);
+  });
+
+  it("vendors' files are private to the owner", async () => {
+    const { data } = await reply(claimed.reply_token, `in-${randomUUID()}`, "Here's our menu.");
+    const messageId = (data as Reply[])[0]!.message_id;
+    const path = `${a.id}/${messageId}/1-menu.pdf`;
+    const upload = await adminClient().storage.from("message-attachments").upload(path, Buffer.from("%PDF-1.4 menu"), { contentType: "application/pdf" });
+    expect(upload.error).toBeNull();
+    await adminClient().from("message_attachments").insert({ message_id: messageId, storage_path: path, filename: "menu.pdf", content_type: "application/pdf", size_bytes: 13 });
+
+    expect((await a.client.from("message_attachments").select("filename").eq("message_id", messageId)).data).toEqual([{ filename: "menu.pdf" }]);
+    expect((await a.client.storage.from("message-attachments").download(path)).error).toBeNull();
+    expect((await b.client.from("message_attachments").select("id")).data).toEqual([]);
+    expect((await b.client.storage.from("message-attachments").download(path)).data).toBeNull();
+    expect((await a.client.storage.from("message-attachments").upload(`${a.id}/${messageId}/2-x.pdf`, Buffer.from("x"))).error).not.toBeNull();
+    expect((await a.client.from("inbound_failures").select("id")).error).not.toBeNull();
+  });
+});

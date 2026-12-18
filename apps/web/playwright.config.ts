@@ -45,6 +45,10 @@ export default defineConfig({
         RESEND_API_URL: "http://localhost:3998",
         EMAIL_FROM_ADDRESS: "outreach@kimsplanner.test",
         EMAIL_REPLY_DOMAIN: "reply.kimsplanner.test",
+        RESEND_RECEIVING_API_KEY: "test-resend-receiving-key",
+        // base64 of "test-webhook-secret"; e2e/inquiries.spec.ts signs with it.
+        RESEND_WEBHOOK_SECRET: "whsec_dGVzdC13ZWJob29rLXNlY3JldA==",
+        SITE_URL: `http://localhost:${PORT}`,
       },
     },
   ],
