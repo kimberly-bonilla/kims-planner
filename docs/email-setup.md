@@ -61,9 +61,8 @@ vendors' replies would bounce.
    Vercel (name `reply`).
 3. Click **Verify** and wait for it to show as verified.
 
-Until Slice 17 connects the app, replies are kept in Resend's dashboard
-(received emails), so none are lost. Received emails count toward the
-3,000 a month.
+Replies are kept in Resend's dashboard (received emails) as well as being
+sent to the app (step 8). Received emails count toward the 3,000 a month.
 
 ## 5. Create an API key
 
@@ -102,12 +101,51 @@ Then **redeploy**, because Vercel reads settings when it builds.
 4. In Resend → **Emails**, it shows as **Delivered**.
 5. Reply to it, and check the reply appears in Resend's received emails.
 
+## 8. Bring replies into the app (Slice 17)
+
+Resend tells the app about each reply through a **webhook**, and the app then
+reads the reply with a second API key.
+
+1. **A key that can read received emails.** Resend → **API Keys** →
+   **Create API Key**: name `Kim's Planner receiving`, permission
+   **Full access** (sending-only keys can't read received emails). Copy it.
+2. **The webhook.** Resend → **Webhooks** → **Add Webhook**:
+   - Endpoint URL: `https://www.kimsplanner.com/api/webhooks/resend`
+     (with `www`: the address without it redirects, and webhooks don't
+     follow redirects).
+   - Events: **email.received** only.
+   - Create it, open it, and copy the **Signing Secret** (starts with
+     `whsec_`).
+3. **Vercel** → **Settings** → **Environment Variables**, ticking
+   **Production** and **Preview**:
+
+   | Name | Value |
+   |---|---|
+   | `RESEND_RECEIVING_API_KEY` | the Full access key |
+   | `RESEND_WEBHOOK_SECRET` | the signing secret |
+
+   Then **redeploy**.
+4. **Test it on the live site** (the webhook points there; preview sites
+   are behind Vercel's sign-in, so Resend can't reach them). Send an inquiry
+   to a test vendor with your own address, reply to it from your inbox
+   with a small attachment, and within a minute:
+   - **Messages** shows the reply (without your quoted email) and the file;
+   - the vendor is **Replied** in **My vendors**;
+   - the bell has "… replied to your inquiry", and the same arrives by
+     email from Kim's Planner.
+
+The links in that email use the site's production address. To use another,
+set `SITE_URL` (for example `https://www.kimsplanner.com`).
+
 ## Limits
 
 Each user can email **25 vendors a day** and send **5 inquiries an hour**.
 These protect your domain's reputation. They're in the database
 (`public.send_limit`) and in `SEND_LIMITS` in `packages/core`. Resend's free
-plan adds its own limit of 100 emails a day across all users.
+plan adds its own limit of 100 emails a day across all users. Replies and
+reply notifications count toward it too.
+
+From each reply, the app keeps up to **10 files**, each up to **10 MB**.
 
 ## If something goes wrong
 
@@ -120,3 +158,17 @@ plan adds its own limit of 100 emails a day across all users.
   - `403` with `validation_error` about the domain: `kimsplanner.com` isn't
     verified yet, or `EMAIL_FROM_ADDRESS` uses a different domain.
   - `429` with `daily_quota_exceeded`: the free plan's 100 a day is used up.
+- **A reply doesn't show up in Messages**: in Resend → **Webhooks**, open
+  the webhook and look at its recent deliveries.
+  - `401`: `RESEND_WEBHOOK_SECRET` doesn't match the webhook's signing
+    secret (or the site wasn't redeployed).
+  - `503`: a receiving setting is missing in Vercel.
+  - `500`: Vercel's logs have a line starting `Inbound email failed:`.
+    `restricted_api_key` means `RESEND_RECEIVING_API_KEY` isn't a Full
+    access key. Resend retries these automatically.
+  - `200` but nothing shows: the email didn't go to a `reply+…` address
+    the app knows. It's kept in the `inbound_failures` table with the
+    reason (Supabase → Table Editor).
+- **No email about a reply**: Vercel's logs have
+  `Reply notification email failed:` with the reason. The reply itself is
+  still in Messages.

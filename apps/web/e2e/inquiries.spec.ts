@@ -1,6 +1,7 @@
 import { deflateSync } from "node:zlib";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
+import { signWebhook } from "../lib/email/webhook-signature";
 import { expectNoA11yViolations } from "./a11y";
 
 /**
@@ -8,6 +9,8 @@ import { expectNoA11yViolations } from "./a11y";
  * from supabase/seed.sql, so only runs against the local Supabase stack (CI).
  */
 test.skip(process.env.E2E_SUPABASE !== "local", "Needs the local Supabase stack (E2E_SUPABASE=local)");
+
+const WEBHOOK_SECRET = "whsec_dGVzdC13ZWJob29rLXNlY3JldA==";
 
 const service = () =>
   createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
@@ -348,6 +351,77 @@ test("Premium: send the approved inquiry to each vendor, retry a failure (OUT-6)
   await conversations.locator("summary").filter({ hasText: "Sweet Layers Bakery" }).click();
   await expect(page.getByRole("list", { name: "Messages with Sweet Layers Bakery" })).toContainText("We'd love a three-tier cake.");
   await expectNoA11yViolations(page);
+
+  // ---- Slice 17: Sweet Layers replies from their own email app. ----
+  const { data: sweet } = await service().from("inquiry_vendors").select("reply_token").eq("inquiry_id", inquiryId).eq("vendor_email", "hello@sweetlayers.example.com").single();
+  const replyTo = `reply+${sweet!.reply_token}@reply.kimsplanner.test`;
+  const emailId = `em-${testInfo.project.name}-${Date.now()}`;
+  await fetch(`${mock}/inbound`, {
+    method: "POST",
+    body: JSON.stringify({
+      id: emailId,
+      from: "Maria at Sweet Layers <hello@sweetlayers.example.com>",
+      to: [replyTo],
+      subject: `Re: ${subject}`,
+      text: `Hi Jordan,\n\nYes, June 15 works. Our menu is attached.\n\nMaria\n\nOn Tue, Dec 16, 2026 at 3:42 PM Jordan Reyes via Kim's Planner <\noutreach@kimsplanner.test> wrote:\n> We'd love a three-tier cake.`,
+      message_id: "<reply-1@sweetlayers.example.com>",
+      attachments: [{ id: "att-1", filename: "Menu 2027.pdf", content_type: "application/pdf", content_base64: Buffer.from("%PDF-1.4 menu").toString("base64") }],
+    }),
+  });
+  const deliver = (body: string, signature?: string) => {
+    const ts = String(Math.floor(Date.now() / 1000));
+    return page.request.post("/api/webhooks/resend", {
+      data: body,
+      headers: { "content-type": "application/json", "svix-id": `msg-${emailId}`, "svix-timestamp": ts, "svix-signature": signature ?? signWebhook(WEBHOOK_SECRET, `msg-${emailId}`, ts, body) },
+    });
+  };
+  const received = (id: string, to: string[]) => JSON.stringify({ type: "email.received", created_at: new Date().toISOString(), data: { email_id: id, from: "hello@sweetlayers.example.com", to, subject: `Re: ${subject}` } });
+
+  expect((await deliver(received(emailId, [replyTo]), "v1,forged")).status()).toBe(401);
+  expect((await deliver(received(emailId, [replyTo]))).status()).toBe(200);
+  // Resend may deliver the same event twice: still one reply.
+  expect((await deliver(received(emailId, [replyTo]))).status()).toBe(200);
+  // An address that isn't a vendor's is kept aside, not lost.
+  const strayId = `${emailId}-stray`;
+  expect((await deliver(received(strayId, [`reply+${"0".repeat(32)}@reply.kimsplanner.test`]))).status()).toBe(200);
+  const { data: stray } = await service().from("inbound_failures").select("reason").eq("provider_email_id", strayId);
+  expect(stray).toEqual([{ reason: "unknown_reply_token" }]);
+
+  const { data: inbound } = await service().from("messages").select("id, body_text").eq("provider_message_id", emailId);
+  expect(inbound).toHaveLength(1);
+  expect(inbound![0]!.body_text).toBe("Hi Jordan,\n\nYes, June 15 works. Our menu is attached.\n\nMaria");
+  // The file and the email to the user are handled just after the webhook answers.
+  await expect.poll(async () => (await service().from("message_attachments").select("filename").eq("message_id", inbound![0]!.id)).data, { timeout: 15_000 }).toEqual([{ filename: "Menu 2027.pdf" }]);
+  const { data: owner } = await service().auth.admin.getUserById(userId);
+  await expect
+    .poll(async () => ((await (await fetch(`${mock}/sent?subject=${encodeURIComponent("replied to your inquiry")}&to=${encodeURIComponent(owner.user!.email!)}`)).json()) as { text: string }[]).map((e) => e.text.includes("Yes, June 15 works.")), { timeout: 15_000 })
+    .toEqual([true]);
+
+  // Sweet Layers is Replied; Sugar & Lace is still Contacted.
+  const { data: replied } = await service().from("inquiry_vendors").select("vendor_email, saved_vendor:saved_vendors(status)").eq("inquiry_id", inquiryId).order("vendor_email");
+  expect(replied!.map((r) => (r.saved_vendor as unknown as { status: string }).status)).toEqual(["replied", "contacted"]);
+  const { data: notes } = await service().from("notifications").select("title, channels_sent").eq("user_id", userId).eq("type", "vendor_reply");
+  expect(notes).toEqual([{ title: "Sweet Layers Bakery replied to your inquiry", channels_sent: ["email"] }]);
+
+  // The reply shows in Messages, without the quoted email, with the file.
+  await page.goto(`${eventUrl}/hub`);
+  const sweetSummary = conversations.locator("summary").filter({ hasText: "Sweet Layers Bakery" });
+  await expect(sweetSummary).toContainText("Replied");
+  await sweetSummary.click();
+  const thread = page.getByRole("list", { name: "Messages with Sweet Layers Bakery" });
+  await expect(thread.getByRole("listitem")).toHaveCount(2);
+  await expect(thread.getByRole("listitem").nth(1)).toContainText("Maria at Sweet Layers");
+  await expect(thread).toContainText("Yes, June 15 works. Our menu is attached.");
+  await expect(thread).not.toContainText("wrote:");
+  const file = thread.getByRole("link", { name: /Menu 2027\.pdf/ });
+  await expect(file).toBeVisible();
+  expect((await page.request.get((await file.getAttribute("href"))!)).ok()).toBe(true);
+  await expectNoA11yViolations(page);
+
+  // The notification links to Messages.
+  await page.goto("/app/notifications");
+  await page.getByRole("button", { name: /Sweet Layers Bakery replied to your inquiry/ }).click();
+  await expect(page).toHaveURL(new RegExp(`${eventUrl.replace(/^https?:\/\/[^/]+/, "")}/hub$`));
 });
 
 test("free plan: contacting vendors shows what Premium adds", async ({ page }, testInfo) => {
