@@ -41,7 +41,7 @@ export function ConversationList({
               </span>
               <span className={cn("truncate text-sm", unread && "font-medium")}>{c.lastSubject}</span>
               <span className="truncate text-sm">
-                {c.lastDirection === "outbound" && "You: "}
+                {c.lastDelivery === "failed" ? <span className="font-medium">Not sent: </span> : c.lastDirection === "outbound" && "You: "}
                 {messagePreview(c.lastPreview)}
               </span>
               <span className="flex flex-wrap items-center justify-between gap-2 text-xs">

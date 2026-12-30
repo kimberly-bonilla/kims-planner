@@ -2,6 +2,8 @@ import "server-only";
 import {
   AI_DRAFT_MAX_OUTPUT_TOKENS,
   AI_EMAIL_JSON_SCHEMA,
+  AI_REPLY_JSON_SCHEMA,
+  aiReplySchema,
   emailDraftSchema,
   type EmailDraft,
 } from "@kims-planner/core";
@@ -41,14 +43,10 @@ type ResponsesOutput = {
   output?: { type?: string; content?: { type?: string; text?: string; refusal?: string }[] }[];
 };
 
-/**
- * Ask the model for one inquiry email (Responses API, JSON schema output),
- * and check the answer. Throws AiDraftError on any failure.
- */
-export async function generateInquiryEmail(
-  settings: OpenAiSettings,
-  prompt: { instructions: string; input: string },
-): Promise<EmailDraft> {
+type Prompt = { instructions: string; input: string };
+
+/** Ask the model for JSON in the given shape (Responses API). Throws AiDraftError on any failure. */
+async function askForJson(settings: OpenAiSettings, prompt: Prompt, name: string, schema: object): Promise<unknown> {
   let res: Response;
   try {
     res = await fetch(`${settings.baseUrl}/responses`, {
@@ -60,7 +58,7 @@ export async function generateInquiryEmail(
         input: prompt.input,
         max_output_tokens: AI_DRAFT_MAX_OUTPUT_TOKENS,
         store: false,
-        text: { format: { type: "json_schema", name: "inquiry_email", strict: true, schema: AI_EMAIL_JSON_SCHEMA } },
+        text: { format: { type: "json_schema", name, strict: true, schema } },
       }),
       signal: AbortSignal.timeout(45_000),
       cache: "no-store",
@@ -77,13 +75,23 @@ export async function generateInquiryEmail(
     .find((c) => c.type === "output_text")?.text;
   if (!text) throw new AiDraftError("OpenAI returned no text");
 
-  let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    return JSON.parse(text);
   } catch {
     throw new AiDraftError("OpenAI returned text that isn't JSON");
   }
-  const draft = emailDraftSchema.safeParse(parsed);
+}
+
+/** One inquiry email, checked against the app's limits. */
+export async function generateInquiryEmail(settings: OpenAiSettings, prompt: Prompt): Promise<EmailDraft> {
+  const draft = emailDraftSchema.safeParse(await askForJson(settings, prompt, "inquiry_email", AI_EMAIL_JSON_SCHEMA));
   if (!draft.success) throw new AiDraftError("OpenAI returned an email outside the limits");
   return draft.data;
+}
+
+/** One reply to a vendor, checked against the app's limits. */
+export async function generateHubReply(settings: OpenAiSettings, prompt: Prompt): Promise<string> {
+  const reply = aiReplySchema.safeParse(await askForJson(settings, prompt, "vendor_reply", AI_REPLY_JSON_SCHEMA));
+  if (!reply.success) throw new AiDraftError("OpenAI returned a reply outside the limits");
+  return reply.data.reply;
 }

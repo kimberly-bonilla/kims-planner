@@ -1,15 +1,24 @@
+import { UpgradePrompt } from "@/components/premium/upgrade-prompt";
 import type { ConversationThread } from "@/lib/messages";
 import { cn } from "@/lib/utils";
 import { DeleteConversationButton } from "./delete-conversation-button";
 import { LocalTime } from "./local-time";
 import { MarkRead } from "./mark-read";
+import { ReplyComposer } from "./reply-composer";
+import { SendingState } from "./sending-state";
 import { VendorHeader } from "./vendor-header";
 
 const fileSize = (bytes: number) =>
   bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
-/** One vendor's conversation, oldest message first, with the files they sent. */
-export function ThreadView({ thread, eventId }: { thread: ConversationThread; eventId: string }) {
+/** What the reader can do besides reading. */
+export type ReplyAccess = { premium: boolean; sendingAvailable: boolean; aiAvailable: boolean };
+
+/**
+ * One vendor's conversation, oldest message first, with the files, and a box
+ * to reply. Without Premium the history stays readable (Slice 18b).
+ */
+export function ThreadView({ thread, eventId, access }: { thread: ConversationThread; eventId: string; access: ReplyAccess }) {
   return (
     <section aria-labelledby="thread-heading" className="rounded-lg border border-rosy/40 bg-white shadow-sm">
       <MarkRead conversationId={thread.id} upTo={thread.readUpTo} />
@@ -42,12 +51,26 @@ export function ThreadView({ thread, eventId }: { thread: ConversationThread; ev
                 ))}
               </ul>
             )}
+            {m.delivery !== "sent" && <SendingState eventId={eventId} messageId={m.id} delivery={m.delivery} canRetry={m.canRetry && access.premium} />}
           </li>
         ))}
       </ol>
-      <div className="flex justify-end border-t border-rosy/30 p-4 sm:px-6">
-        <DeleteConversationButton eventId={eventId} conversationId={thread.id} vendorName={thread.vendorName} />
-      </div>
+      {!access.premium ? (
+        <div className="border-t border-rosy/30 p-4 sm:p-6">
+          <UpgradePrompt title="Reply from here with Premium" description="Your messages are still here to read. With Premium you can answer vendors without leaving the app." />
+        </div>
+      ) : (
+        <>
+          {access.sendingAvailable && thread.replyTo ? (
+            <ReplyComposer eventId={eventId} conversationId={thread.id} vendorName={thread.vendorName} replyTo={thread.replyTo} aiAvailable={access.aiAvailable} />
+          ) : (
+            <p className="border-t border-rosy/30 p-4 text-sm text-plum sm:px-6">Replying from the app isn&rsquo;t available right now. You can email the vendor from the address above.</p>
+          )}
+          <div className="flex justify-end border-t border-rosy/30 p-4 sm:px-6">
+            <DeleteConversationButton eventId={eventId} conversationId={thread.id} vendorName={thread.vendorName} />
+          </div>
+        </>
+      )}
     </section>
   );
 }

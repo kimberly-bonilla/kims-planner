@@ -2,6 +2,8 @@ import Link from "next/link";
 import { filterConversations, hasHubFilters, hubHref, type HubFilters as Filters } from "@kims-planner/core";
 import { UpgradePrompt } from "@/components/premium/upgrade-prompt";
 import { VendorTabs } from "@/components/vendors/vendor-tabs";
+import { openAiSettings } from "@/lib/ai/openai";
+import { emailSettings } from "@/lib/email/resend";
 import { getEventAccess } from "@/lib/event-access";
 import { getConversationSummaries, type ConversationThread } from "@/lib/messages";
 import { getSavedVendors } from "@/lib/saved-vendors";
@@ -10,7 +12,8 @@ import { HubLayout } from "./hub-layout";
 /** The Messages pages: the list, with or without an open conversation. */
 export async function HubPageView({ eventId, filters, thread = null }: { eventId: string; filters: Filters; thread?: ConversationThread | null }) {
   const [access, { vendors }] = await Promise.all([getEventAccess(eventId), getSavedVendors(eventId)]);
-  const conversations = access.premium ? await getConversationSummaries(eventId) : [];
+  // Without Premium, conversations from before stay readable.
+  const conversations = await getConversationSummaries(eventId);
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
@@ -20,7 +23,7 @@ export async function HubPageView({ eventId, filters, thread = null }: { eventId
       </div>
       <VendorTabs current="hub" eventId={eventId} savedCount={vendors.length} />
 
-      {!access.premium ? (
+      {!access.premium && conversations.length === 0 ? (
         <UpgradePrompt
           title="All your vendor conversations in one place"
           description="With Premium, send inquiries from the app and keep every vendor's messages together here."
@@ -44,6 +47,7 @@ export async function HubPageView({ eventId, filters, thread = null }: { eventId
           categories={[...new Set(conversations.map((c) => c.category))]}
           clearHref={hasHubFilters(filters) ? hubHref(eventId, { category: null, status: null }) : null}
           thread={thread}
+          access={{ premium: access.premium, sendingAvailable: emailSettings() !== null, aiAvailable: openAiSettings() !== null }}
         />
       )}
     </div>

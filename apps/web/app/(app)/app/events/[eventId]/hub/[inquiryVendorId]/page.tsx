@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { parseHubFilters } from "@kims-planner/core";
 import { HubPageView } from "@/components/messages/hub-page-view";
-import { getEventAccess } from "@/lib/event-access";
 import { getEventOr404 } from "@/lib/events";
 import { getConversationThread } from "@/lib/messages";
 
+// Sending a reply with photos (Slice 18b) can take a while.
+export const maxDuration = 60;
 export const metadata: Metadata = { title: "Conversation" };
 
 type Props = {
@@ -18,10 +19,8 @@ export default async function ConversationPage({ params, searchParams }: Props) 
   const { eventId, inquiryVendorId } = await params;
   const event = await getEventOr404(eventId);
   const filters = parseHubFilters(await searchParams);
-  const { premium } = await getEventAccess(event.id);
-  // Without Premium the page shows the upgrade prompt, so nothing is loaded.
-  const thread = premium ? await getConversationThread(event.id, inquiryVendorId) : null;
-  if (premium && !thread) notFound();
+  const thread = await getConversationThread(event.id, inquiryVendorId);
+  if (!thread) notFound();
 
   return <HubPageView eventId={event.id} filters={filters} thread={thread} />;
 }

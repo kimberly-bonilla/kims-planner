@@ -18,8 +18,15 @@ createServer((req, res) => {
       res.end(JSON.stringify(body));
     };
     if (req.url !== "/v1/responses" || req.headers.authorization !== `Bearer ${MOCK_OPENAI_KEY}`) return send(401, { error: "unauthorized" });
-    const { input = "" } = JSON.parse(raw || "{}");
+    const { input = "", text } = JSON.parse(raw || "{}");
     if (input.includes("MOCK_FAIL")) return send(500, { error: { message: "mock failure" } });
+
+    // A hub reply (Slice 18b): uses what the client wants to say.
+    if (text?.format?.name === "vendor_reply") {
+      const wish = (input.split("What the client wants to say:\n")[1] ?? "").split("\n")[0];
+      const reply = `Hello,\n\nThank you for your message. ${wish}\n\nThank you,\n${pick(input, "Sender name") ?? ""}`;
+      return send(200, { status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify({ reply }) }] }] });
+    }
 
     const type = pick(input, "Event type") ?? "event";
     const date = pick(input, "Event date");

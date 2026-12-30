@@ -92,6 +92,7 @@ createServer((req, res) => {
     sent.push({
       ...body,
       id,
+      idempotency_key: req.headers["idempotency-key"] ?? null,
       attachments: (body.attachments ?? []).map((a) => ({ filename: a.filename, content_type: a.content_type, bytes: Buffer.from(a.content, "base64").length })),
     });
     json(res, 200, { id });

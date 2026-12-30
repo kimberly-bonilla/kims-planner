@@ -273,6 +273,8 @@ test("Premium: AI writes the email, the user edits and approves it (OUT-4, OUT-5
 });
 
 test("Premium: send the approved inquiry to each vendor, retry a failure (OUT-6)", async ({ page }, testInfo) => {
+  // One long story: send, reply, answer from the hub, delete.
+  test.setTimeout(120_000);
   const userId = await signIn(page, `send-${testInfo.project.name}`);
   const eventUrl = await createEventWithVendors(page);
   await startTrial(userId);
@@ -439,12 +441,63 @@ test("Premium: send the approved inquiry to each vendor, retry a failure (OUT-6)
   expect((await page.request.get((await file.getAttribute("href"))!)).ok()).toBe(true);
   await expectNoA11yViolations(page);
 
+  // ---- Slice 18b: answer from the hub, with AI help and a photo. The first send fails. ----
+  const box = page.getByRole("textbox", { name: "Reply to Sweet Layers Bakery" });
+  await box.fill("Could we come for a tasting?");
+  await page.getByRole("button", { name: "Help me write this" }).click();
+  await expect(box).toHaveValue(/^Hello,\n\nThank you for your message\. Could we come for a tasting\?/, { timeout: 15_000 });
+  await box.fill("Hi Maria,\n\nCould we come for a tasting?\n\nJordan");
+  await page.getByLabel("Choose photos for your reply").setInputFiles({ name: "cake.png", mimeType: "image/png", buffer: png(60, 40, [244, 222, 218]) });
+  await expect(page.getByRole("list", { name: "Photos to send" }).getByRole("img", { name: "Photo 1" })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await fetch(`${mock}/fail-once`, { method: "POST", body: JSON.stringify({ to: "hello@sweetlayers.example.com", subject }) });
+  await page.getByRole("button", { name: "Send reply" }).click();
+  await expect(page.getByText("It's saved in the conversation: choose Retry")).toBeVisible({ timeout: 30_000 });
+  await expect(threadMessages).toHaveCount(3);
+  await expect(threadMessages.nth(2)).toContainText("Not sent");
+  await expect(box).toHaveValue("");
+  await expectNoA11yViolations(page);
+  await threadMessages.nth(2).getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByTestId("delivery")).toHaveCount(0, { timeout: 30_000 });
+  await expect(threadMessages.nth(2)).toContainText("photo-1.jpg");
+
+  // One email, in the vendor's thread, with the same reply address and the photo.
+  const toSweet = (await (await fetch(`${mock}/sent?subject=${encodeURIComponent(subject)}&to=${encodeURIComponent("hello@sweetlayers.example.com")}`)).json()) as {
+    subject: string;
+    reply_to: string;
+    text: string;
+    headers?: Record<string, string>;
+    idempotency_key: string | null;
+    attachments: { filename: string }[];
+  }[];
+  expect(toSweet).toHaveLength(2);
+  const hubReply = toSweet[1]!;
+  expect(hubReply.subject).toBe(`Re: ${subject}`);
+  expect(hubReply.reply_to).toBe(replyTo);
+  expect(hubReply.text).toContain("Could we come for a tasting?");
+  expect(hubReply.headers).toEqual({ "In-Reply-To": "<reply-1@sweetlayers.example.com>", References: "<reply-1@sweetlayers.example.com>" });
+  expect(hubReply.idempotency_key).toMatch(/^hub-reply\//);
+  expect(hubReply.attachments.map((f) => f.filename)).toEqual(["photo-1.jpg"]);
+
+  // The vendor's answer lands in the same conversation.
+  const secondId = `${emailId}-2`;
+  await fetch(`${mock}/inbound`, {
+    method: "POST",
+    body: JSON.stringify({ id: secondId, from: "Maria <hello@sweetlayers.example.com>", to: [replyTo], subject: `Re: ${subject}`, text: "Saturday at 2 works!", message_id: "<reply-2@sweetlayers.example.com>" }),
+  });
+  expect((await deliver(received(secondId, [replyTo]))).status()).toBe(200);
+  await page.reload();
+  await expect(threadMessages).toHaveCount(4);
+  await expect(threadMessages.nth(3)).toContainText("Saturday at 2 works!");
+
   // Opening it cleared the unread mark.
   const { data: vendorRow } = await service().from("inquiry_vendors").select("id").eq("inquiry_id", inquiryId).eq("vendor_email", "hello@sweetlayers.example.com").single();
   await expect.poll(async () => (await service().from("inquiry_vendors").select("last_read_at").eq("id", vendorRow!.id).single()).data!.last_read_at, { timeout: 15_000 }).not.toBeNull();
-  await page.goto(`${eventUrl}/hub`);
-  await expect(conversations.getByRole("link")).toHaveCount(2);
-  await expect(conversations).not.toContainText("unread");
+  await expect(async () => {
+    await page.goto(`${eventUrl}/hub`);
+    await expect(conversations.getByRole("link")).toHaveCount(2);
+    await expect(conversations).not.toContainText("unread", { timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
 
   // ---- Slice 18c: delete the other conversation. The inquiry stays. ----
   await conversations.getByRole("link", { name: /Sugar & Lace Cakes/ }).click();
@@ -457,13 +510,16 @@ test("Premium: send the approved inquiry to each vendor, retry a failure (OUT-6)
   await expect(conversations.getByRole("link")).toHaveCount(1);
   await expect(conversations).toContainText("Sweet Layers Bakery");
 
-  // Without Premium the messages are hidden, not deleted.
+  // Without Premium the history can still be read, but not answered.
   await service().from("subscriptions").update({ status: "canceled", current_period_end: new Date(Date.now() - 864e5).toISOString() }).eq("user_id", userId);
   await page.goto(`${eventUrl}/hub/${vendorRow!.id}`);
   await expect(page.getByTestId("upgrade-prompt")).toBeVisible();
-  await expect(page.getByRole("list", { name: "Messages with Sweet Layers Bakery" })).toHaveCount(0);
+  await expect(threadMessages).toHaveCount(4);
+  await expect(box).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Delete conversation" })).toHaveCount(0);
+  await expectNoA11yViolations(page);
   const { data: kept } = await service().from("messages").select("id").eq("inquiry_vendor_id", vendorRow!.id);
-  expect(kept).toHaveLength(2);
+  expect(kept).toHaveLength(4);
 
   // With Premium again: deleting the sent inquiry removes its conversations and files.
   await service().from("subscriptions").update({ status: "active", current_period_end: new Date(Date.now() + 30 * 864e5).toISOString() }).eq("user_id", userId);
