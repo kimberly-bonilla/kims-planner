@@ -2,8 +2,8 @@
 -- `supabase start` (first run) and `supabase db reset`. Never runs on the
 -- hosted project.
 --
--- Sample vendor profiles (Slice 6): three per category, in Toronto,
--- Vancouver and Chicago. All businesses are fictional. Emails and websites
+-- Sample vendor profiles (Slice 6): three per category (five bakers,
+-- for the inquiry-to-five-vendors test), in Toronto, Vancouver and Chicago. All businesses are fictional. Emails and websites
 -- use example.com (reserved for testing, so nothing real is ever contacted)
 -- and phone numbers use the fictional 555-01xx range.
 
@@ -15,6 +15,10 @@ insert into public.vendors (business_name, category, city, contact_email, phone,
    'Hand-piped lace details and sugar flowers on tiered celebration cakes. Private tastings by appointment.'),
   ('Windy City Wedding Cakes', 'bakers', 'Chicago', 'cakes@windycitycakes.example.com', '(312) 555-0103', 'https://windycitycakes.example.com',
    'Classic and modern wedding cakes, dessert tables and late-night cookie bars.'),
+  ('Harbour Cake Studio', 'bakers', 'Vancouver', 'studio@harbourcakes.example.com', '(604) 555-0104', 'https://harbourcakes.example.com',
+   'Minimalist tiered cakes with pressed flowers and seasonal fillings.'),
+  ('Lakeside Patisserie', 'bakers', 'Chicago', 'bonjour@lakesidepatisserie.example.com', '(312) 555-0105', 'https://lakesidepatisserie.example.com',
+   'French pastries, macaron towers and croquembouche for celebrations.'),
 
   -- Photographers
   ('Golden Hour Studio', 'photographers', 'Toronto', 'book@goldenhour.example.com', '(416) 555-0111', 'https://goldenhour.example.com',

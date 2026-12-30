@@ -2,10 +2,8 @@ import "server-only";
 import { cache } from "react";
 import {
   budgetCategoryForVendor,
-  countVendorStatuses,
   type VendorCategory,
   type VendorStatus,
-  type VendorStatusCounts,
 } from "@kims-planner/core";
 import { createClient } from "@/lib/supabase/server";
 
@@ -23,9 +21,18 @@ export type SavedVendor = {
   budget_category: string;
   /** Its linked budget line, if any (Slice 9). */
   budget_line: { category: string; needs_price: boolean } | null;
+  /** From the directory, or as saved when the vendor was confirmed. */
+  contact: { email: string | null; phone: string | null; website: string | null };
 };
 
-type Details = { business_name: string; category: VendorCategory; city: string };
+type Details = {
+  business_name: string;
+  category: VendorCategory;
+  city: string;
+  contact_email: string | null;
+  phone: string | null;
+  website: string | null;
+};
 
 type SavedVendorRow = {
   id: string;
@@ -40,7 +47,14 @@ type SavedVendorRow = {
 
 function fromSnapshot(snapshot: Partial<Details> | null): Details | null {
   if (!snapshot?.business_name || !snapshot.category || !snapshot.city) return null;
-  return { business_name: snapshot.business_name, category: snapshot.category, city: snapshot.city };
+  return {
+    business_name: snapshot.business_name,
+    category: snapshot.category,
+    city: snapshot.city,
+    contact_email: snapshot.contact_email ?? null,
+    phone: snapshot.phone ?? null,
+    website: snapshot.website ?? null,
+  };
 }
 
 /**
@@ -54,7 +68,7 @@ export const getSavedVendors = cache(
     const { data, error } = await supabase
       .from("saved_vendors")
       .select(
-        "id, status, vendor_id, confirmed_snapshot, vendor:vendors(business_name, category, city), budget_lines:expenses!expenses_source_saved_vendor_fkey(needs_price, category:budget_categories(name))",
+        "id, status, vendor_id, confirmed_snapshot, vendor:vendors(business_name, category, city, contact_email, phone, website), budget_lines:expenses!expenses_source_saved_vendor_fkey(needs_price, category:budget_categories(name))",
       )
       .eq("event_id", eventId)
       .returns<SavedVendorRow[]>();
@@ -69,7 +83,10 @@ export const getSavedVendors = cache(
           id: row.id,
           status: row.status,
           vendor_id: row.vendor_id,
-          ...details,
+          business_name: details.business_name,
+          category: details.category,
+          city: details.city,
+          contact: { email: details.contact_email, phone: details.phone, website: details.website },
           listed: row.vendor !== null,
           budget_category: budgetCategoryForVendor(details.category),
           budget_line: line ? { category: line.category?.name ?? budgetCategoryForVendor(details.category), needs_price: line.needs_price } : null,
@@ -92,9 +109,3 @@ export const getSavedVendorStatuses = cache(async (eventId: string): Promise<Rec
   if (error) throw new Error(`Could not load saved vendors: ${error.message}`);
   return Object.fromEntries((data ?? []).map((row) => [row.vendor_id, row.status]));
 });
-
-/** Status totals for the dashboard card. */
-export async function getSavedVendorCounts(eventId: string): Promise<VendorStatusCounts> {
-  const { vendors } = await getSavedVendors(eventId);
-  return countVendorStatuses(vendors);
-}

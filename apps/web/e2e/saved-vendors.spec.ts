@@ -33,7 +33,7 @@ test("save vendors and track their status (VND-3, VST-1)", async ({ page }, test
   const eventUrl = await createEvent(page);
 
   // The dashboard invites you to the directory.
-  const vendorsCard = page.getByRole("region", { name: "Vendors" });
+  const vendorsCard = page.getByRole("region", { name: "Vendors", exact: true });
   await expect(vendorsCard.getByRole("link", { name: "Find vendors" })).toBeVisible();
 
   // Save two bakers with the heart on their cards.

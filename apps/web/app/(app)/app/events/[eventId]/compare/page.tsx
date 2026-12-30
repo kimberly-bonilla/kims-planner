@@ -29,7 +29,7 @@ export default async function ComparePage({ params, searchParams }: Props) {
       groups={groups}
       group={pickComparisonGroup(groups, category)}
       premium={access.premium}
-      savedCount={vendors.length}
+      savedVendors={vendors}
     />
   );
 }
