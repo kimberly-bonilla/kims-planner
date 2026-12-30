@@ -346,9 +346,10 @@ test("Premium: send the approved inquiry to each vendor, retry a failure (OUT-6)
   // The sent email is in Messages.
   await page.goto(`${eventUrl}/hub`);
   const conversations = page.getByRole("list", { name: "Conversations" });
-  await expect(conversations.getByRole("listitem").filter({ hasText: "Sweet Layers Bakery" }).first()).toBeVisible();
-  await expect(conversations.locator("summary")).toHaveCount(2);
-  await conversations.locator("summary").filter({ hasText: "Sweet Layers Bakery" }).click();
+  await expect(conversations.getByRole("link")).toHaveCount(2);
+  await expect(conversations).not.toContainText("unread");
+  await conversations.getByRole("link", { name: /Sweet Layers Bakery/ }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Sweet Layers Bakery" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Messages with Sweet Layers Bakery" })).toContainText("We'd love a three-tier cake.");
   await expectNoA11yViolations(page);
 
@@ -405,11 +406,27 @@ test("Premium: send the approved inquiry to each vendor, retry a failure (OUT-6)
   const { data: notes } = await service().from("notifications").select("title, channels_sent").eq("user_id", userId).eq("type", "vendor_reply");
   expect(notes).toEqual([{ title: "Sweet Layers Bakery replied to your inquiry", channels_sent: ["email"] }]);
 
-  // The reply shows in Messages, without the quoted email, with the file.
+  // ---- Slice 18: the reply is unread, first in the list, and can be filtered. ----
   await page.goto(`${eventUrl}/hub`);
-  const sweetSummary = conversations.locator("summary").filter({ hasText: "Sweet Layers Bakery" });
-  await expect(sweetSummary).toContainText("Replied");
-  await sweetSummary.click();
+  await expect(conversations.getByRole("link").first()).toContainText("Sweet Layers Bakery");
+  await expect(conversations.getByRole("link").first()).toContainText("1 unread");
+  await expect(conversations.getByRole("link").first()).toContainText("Replied");
+  await expectNoA11yViolations(page);
+  await page.getByLabel("Vendor status").selectOption("replied");
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page).toHaveURL(/\/hub\?status=replied$/);
+  await expect(page.getByTestId("conversation-count")).toContainText("Showing 1 of 2.");
+  await expect(conversations.getByRole("link")).toHaveCount(1);
+  await page.getByRole("link", { name: "Clear filters" }).click();
+  await expect(conversations.getByRole("link")).toHaveCount(2);
+
+  // The notification opens the vendor's own conversation.
+  await page.goto("/app/notifications");
+  // The notification itself (its Mark read and Delete buttons mention it too).
+  await page.getByRole("list", { name: "Notifications" }).getByRole("button", { name: /^Unread: Sweet Layers Bakery replied to your inquiry/ }).click();
+  await expect(page).toHaveURL(/\/hub\/[0-9a-f-]{36}$/);
+
+  // The reply is there, without the quoted email, with the file.
   const thread = page.getByRole("list", { name: "Messages with Sweet Layers Bakery" });
   // The thread's own messages (the reply's file list is nested inside it).
   const threadMessages = thread.locator(":scope > li");
@@ -422,11 +439,20 @@ test("Premium: send the approved inquiry to each vendor, retry a failure (OUT-6)
   expect((await page.request.get((await file.getAttribute("href"))!)).ok()).toBe(true);
   await expectNoA11yViolations(page);
 
-  // The notification links to Messages.
-  await page.goto("/app/notifications");
-  // The notification itself (its Mark read and Delete buttons mention it too).
-  await page.getByRole("list", { name: "Notifications" }).getByRole("button", { name: /^Unread: Sweet Layers Bakery replied to your inquiry/ }).click();
-  await expect(page).toHaveURL(new RegExp(`${eventUrl.replace(/^https?:\/\/[^/]+/, "")}/hub$`));
+  // Opening it cleared the unread mark.
+  const { data: vendorRow } = await service().from("inquiry_vendors").select("id").eq("inquiry_id", inquiryId).eq("vendor_email", "hello@sweetlayers.example.com").single();
+  await expect.poll(async () => (await service().from("inquiry_vendors").select("last_read_at").eq("id", vendorRow!.id).single()).data!.last_read_at, { timeout: 15_000 }).not.toBeNull();
+  await page.goto(`${eventUrl}/hub`);
+  await expect(conversations.getByRole("link")).toHaveCount(2);
+  await expect(conversations).not.toContainText("unread");
+
+  // Without Premium the messages are hidden, not deleted.
+  await service().from("subscriptions").update({ status: "canceled", current_period_end: new Date(Date.now() - 864e5).toISOString() }).eq("user_id", userId);
+  await page.goto(`${eventUrl}/hub/${vendorRow!.id}`);
+  await expect(page.getByTestId("upgrade-prompt")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Messages with Sweet Layers Bakery" })).toHaveCount(0);
+  const { data: kept } = await service().from("messages").select("id").eq("inquiry_vendor_id", vendorRow!.id);
+  expect(kept).toHaveLength(2);
 });
 
 test("free plan: contacting vendors shows what Premium adds", async ({ page }, testInfo) => {

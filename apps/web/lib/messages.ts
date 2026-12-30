@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
-import type { VendorCategory } from "@kims-planner/core";
+import { z } from "zod";
+import type { VendorCategory, VendorStatus } from "@kims-planner/core";
 import { createClient } from "@/lib/supabase/server";
 import { MESSAGE_BUCKET } from "@/lib/vendor-replies";
 
@@ -9,92 +10,157 @@ export type MessageFile = { id: string; name: string; size: number; url: string 
 export type Message = {
   id: string;
   direction: "outbound" | "inbound";
-  from: string;
   fromName: string | null;
-  to: string;
   subject: string;
   body: string;
   at: string;
   files: MessageFile[];
 };
 
-/** Links to vendors' files work for this long after the page loads. */
-const FILE_LINK_SECONDS = 60 * 60;
+/** One line of the conversation list. */
+export type ConversationSummary = {
+  id: string;
+  vendorName: string;
+  category: VendorCategory;
+  /** null once the vendor is removed from My vendors. */
+  status: VendorStatus | null;
+  lastDirection: Message["direction"];
+  lastSubject: string;
+  lastPreview: string;
+  lastAt: string;
+  unreadCount: number;
+};
 
-export type Conversation = {
+/** An open conversation: the vendor's details and every message, oldest first. */
+export type ConversationThread = {
   id: string;
   inquiryId: string;
   vendorName: string;
   category: VendorCategory;
+  status: VendorStatus | null;
+  /** The directory profile; null when the vendor is no longer listed or saved. */
+  vendorId: string | null;
+  email: string | null;
+  phone: string | null;
+  website: string | null;
   messages: Message[];
-  lastAt: string;
+  /** When the newest message here was saved: reading marks everything up to it. */
+  readUpTo: string;
 };
 
-type Row = {
+/** Links to vendors' files work for this long after the page loads. */
+const FILE_LINK_SECONDS = 60 * 60;
+
+type SummaryRow = {
+  id: string;
+  vendor_name: string;
+  category: VendorCategory;
+  status: VendorStatus | null;
+  last_direction: Message["direction"];
+  last_subject: string;
+  last_preview: string;
+  last_at: string;
+  unread_count: number;
+};
+
+/** The event's vendor conversations across all its inquiries, newest activity first. */
+export const getConversationSummaries = cache(async (eventId: string): Promise<ConversationSummary[]> => {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("conversation_summaries")
+    .select("id, vendor_name, category, status, last_direction, last_subject, last_preview, last_at, unread_count")
+    .eq("event_id", eventId)
+    .order("last_at", { ascending: false })
+    .order("id")
+    .returns<SummaryRow[]>();
+  if (error) throw new Error(`Could not load conversations: ${error.message}`);
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    vendorName: row.vendor_name,
+    category: row.category,
+    status: row.status,
+    lastDirection: row.last_direction,
+    lastSubject: row.last_subject,
+    lastPreview: row.last_preview,
+    lastAt: row.last_at,
+    unreadCount: row.unread_count,
+  }));
+});
+
+type ThreadRow = {
   id: string;
   inquiry_id: string;
   vendor_name: string | null;
-  saved_vendor: { vendor: { business_name: string } | null } | null;
+  vendor_email: string | null;
+  saved_vendor: {
+    status: VendorStatus;
+    // null when the vendor has since been hidden or deleted (RLS / foreign key).
+    vendor: { id: string; business_name: string; contact_email: string | null; phone: string | null; website: string | null } | null;
+  } | null;
   inquiry: { event_id: string; category: VendorCategory };
   messages: {
     id: string;
     direction: Message["direction"];
-    from_email: string;
     from_name: string | null;
-    to_email: string;
     subject: string;
     body_text: string;
     sent_or_received_at: string;
+    created_at: string;
     message_attachments: { id: string; filename: string; size_bytes: number; storage_path: string }[];
   }[];
 };
 
-/** The event's vendor conversations (one per contacted vendor), newest activity first. */
-export const getConversations = cache(async (eventId: string): Promise<Conversation[]> => {
+/** One conversation in this event, or null when it doesn't exist or isn't the user's. */
+export const getConversationThread = cache(async (eventId: string, id: string): Promise<ConversationThread | null> => {
+  if (!z.uuid().safeParse(id).success) return null;
   const supabase = await createClient();
-  const { data, error } = await supabase
+  const { data: row, error } = await supabase
     .from("inquiry_vendors")
     .select(
-      "id, inquiry_id, vendor_name, saved_vendor:saved_vendors(vendor:vendors(business_name)), inquiry:inquiries!inner(event_id, category), messages!inner(id, direction, from_email, from_name, to_email, subject, body_text, sent_or_received_at, message_attachments(id, filename, size_bytes, storage_path))",
+      "id, inquiry_id, vendor_name, vendor_email, saved_vendor:saved_vendors(status, vendor:vendors(id, business_name, contact_email, phone, website)), inquiry:inquiries!inner(event_id, category), messages!inner(id, direction, from_name, subject, body_text, sent_or_received_at, created_at, message_attachments(id, filename, size_bytes, storage_path))",
     )
+    .eq("id", id)
     .eq("inquiry.event_id", eventId)
-    .returns<Row[]>();
-  if (error) throw new Error(`Could not load messages: ${error.message}`);
+    .maybeSingle<ThreadRow>();
+  if (error) throw new Error(`Could not load the conversation: ${error.message}`);
+  if (!row || row.messages.length === 0) return null;
 
-  // One batch of short-lived links for every file on the page (the bucket is private).
-  const paths = (data ?? []).flatMap((row) => row.messages.flatMap((m) => m.message_attachments.map((a) => a.storage_path)));
+  // One batch of short-lived links for every file in the thread (the bucket is private).
+  const paths = row.messages.flatMap((m) => m.message_attachments.map((a) => a.storage_path));
   const urls = new Map<string, string>();
   if (paths.length > 0) {
     const { data: signed } = await supabase.storage.from(MESSAGE_BUCKET).createSignedUrls(paths, FILE_LINK_SECONDS, { download: true });
     for (const s of signed ?? []) if (s.path && s.signedUrl) urls.set(s.path, s.signedUrl);
   }
 
-  return (data ?? [])
-    .map((row) => {
-      const messages = row.messages
-        .map((m) => ({
-          id: m.id,
-          direction: m.direction,
-          from: m.from_email,
-          fromName: m.from_name,
-          to: m.to_email,
-          subject: m.subject,
-          body: m.body_text,
-          at: m.sent_or_received_at,
-          // Stored as 1-…, 2-…: keep the order the vendor attached them in.
-          files: [...m.message_attachments]
-            .sort((x, y) => x.storage_path.localeCompare(y.storage_path, undefined, { numeric: true }))
-            .map((x) => ({ id: x.id, name: x.filename, size: x.size_bytes, url: urls.get(x.storage_path) ?? null })),
-        }))
-        .sort((a, b) => a.at.localeCompare(b.at));
-      return {
-        id: row.id,
-        inquiryId: row.inquiry_id,
-        vendorName: row.vendor_name ?? row.saved_vendor?.vendor?.business_name ?? "Vendor",
-        category: row.inquiry.category,
-        messages,
-        lastAt: messages.at(-1)!.at,
-      };
-    })
-    .sort((a, b) => b.lastAt.localeCompare(a.lastAt));
+  // Database timestamps share one format, so they sort as text (and keep their microseconds).
+  const messages = [...row.messages].sort(
+    (a, b) => a.sent_or_received_at.localeCompare(b.sent_or_received_at) || a.created_at.localeCompare(b.created_at),
+  );
+  const vendor = row.saved_vendor?.vendor ?? null;
+  return {
+    id: row.id,
+    inquiryId: row.inquiry_id,
+    vendorName: row.vendor_name ?? vendor?.business_name ?? "Vendor",
+    category: row.inquiry.category,
+    status: row.saved_vendor?.status ?? null,
+    vendorId: vendor?.id ?? null,
+    // Without a listing, the address the inquiry went to.
+    email: vendor?.contact_email ?? row.vendor_email,
+    phone: vendor?.phone ?? null,
+    website: vendor?.website ?? null,
+    messages: messages.map((m) => ({
+      id: m.id,
+      direction: m.direction,
+      fromName: m.from_name,
+      subject: m.subject,
+      body: m.body_text,
+      at: m.sent_or_received_at,
+      // Stored as 1-…, 2-…: keep the order the vendor attached them in.
+      files: [...m.message_attachments]
+        .sort((x, y) => x.storage_path.localeCompare(y.storage_path, undefined, { numeric: true }))
+        .map((x) => ({ id: x.id, name: x.filename, size: x.size_bytes, url: urls.get(x.storage_path) ?? null })),
+    })),
+    readUpTo: messages.reduce((latest, m) => (m.created_at > latest ? m.created_at : latest), messages[0]!.created_at),
+  };
 });

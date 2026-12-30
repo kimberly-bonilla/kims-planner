@@ -8,6 +8,8 @@ export type RecordedReply = {
   inserted: boolean;
   ownerId: string;
   eventId: string;
+  /** The vendor's conversation in the hub (inquiry_vendors.id). */
+  conversationId: string;
   eventName: string;
   vendorName: string;
   notificationId: string | null;

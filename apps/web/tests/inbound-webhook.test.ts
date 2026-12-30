@@ -30,6 +30,7 @@ const recorded: RecordedReply = {
   inserted: true,
   ownerId: "u1",
   eventId: "e1",
+  conversationId: "c1",
   eventName: "Our Wedding",
   vendorName: "Sweet Layers Bakery",
   notificationId: "n1",

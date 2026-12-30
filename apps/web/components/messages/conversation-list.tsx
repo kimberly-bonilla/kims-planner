@@ -1,69 +1,56 @@
 import Link from "next/link";
-import { vendorCategoryLabel } from "@kims-planner/core";
-import type { Conversation } from "@/lib/messages";
+import { hubHref, messagePreview, vendorCategoryLabel, type HubFilters } from "@kims-planner/core";
+import { StatusBadge } from "@/components/vendors/vendor-status";
+import type { ConversationSummary } from "@/lib/messages";
+import { cn } from "@/lib/utils";
+import { LocalTime } from "./local-time";
 
-const when = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-
-const fileSize = (bytes: number) =>
-  bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
-
-/** Each vendor conversation, with the emails sent and the vendor's replies and files. */
-export function ConversationList({ conversations, eventId }: { conversations: Conversation[]; eventId: string }) {
+/** Every vendor conversation, newest activity first, with unread replies marked. */
+export function ConversationList({
+  conversations,
+  eventId,
+  filters,
+  currentId,
+}: {
+  conversations: ConversationSummary[];
+  eventId: string;
+  filters: HubFilters;
+  currentId: string | null;
+}) {
   return (
-    <ul className="flex flex-col gap-3" aria-label="Conversations">
+    <ul className="flex flex-col gap-2 lg:max-h-[70vh] lg:overflow-y-auto lg:p-1" aria-label="Conversations">
       {conversations.map((c) => {
-        const last = c.messages.at(-1)!;
+        const unread = c.unreadCount > 0;
         return (
           <li key={c.id}>
-            <details className="group rounded-lg border border-rosy/40 bg-white shadow-sm">
-              <summary className="flex min-h-11 cursor-pointer list-none flex-col gap-1 p-4 hover:bg-ivory sm:flex-row sm:items-center sm:justify-between">
-                <span className="flex flex-col gap-0.5">
-                  <span className="font-medium text-plum">{c.vendorName}</span>
-                  <span className="text-sm text-cloak">
-                    {vendorCategoryLabel(c.category, "singular")} · {last.subject}
+            <Link
+              href={hubHref(eventId, filters, c.id)}
+              aria-current={c.id === currentId ? "page" : undefined}
+              className={cn(
+                "flex flex-col gap-1.5 rounded-lg border bg-white p-4 text-plum shadow-sm hover:bg-ivory",
+                c.id === currentId ? "border-2 border-plum" : "border-rosy/40",
+              )}
+            >
+              <span className="flex items-start justify-between gap-3">
+                <span className={cn("min-w-0 break-words", unread ? "font-semibold" : "font-medium")}>{c.vendorName}</span>
+                {unread && (
+                  <span className="shrink-0 rounded-full bg-plum px-2.5 py-0.5 text-xs font-medium text-white tabular-nums">
+                    {c.unreadCount} unread
                   </span>
+                )}
+              </span>
+              <span className={cn("truncate text-sm", unread && "font-medium")}>{c.lastSubject}</span>
+              <span className="truncate text-sm">
+                {c.lastDirection === "outbound" && "You: "}
+                {messagePreview(c.lastPreview)}
+              </span>
+              <span className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span>
+                  {vendorCategoryLabel(c.category, "singular")} · <LocalTime iso={c.lastAt} />
                 </span>
-                <span className="text-sm text-cloak tabular-nums">
-                  {last.direction === "outbound" ? "Sent" : "Replied"} {when.format(new Date(last.at))}
-                </span>
-              </summary>
-              <ol className="flex flex-col gap-3 border-t border-rosy/30 p-4" aria-label={`Messages with ${c.vendorName}`}>
-                {c.messages.map((m) => (
-                  <li
-                    key={m.id}
-                    className={m.direction === "outbound" ? "self-end rounded-lg bg-chablis p-4 text-plum sm:max-w-[85%]" : "self-start rounded-lg bg-ivory p-4 text-plum sm:max-w-[85%]"}
-                  >
-                    <p className="text-xs text-plum">
-                      {m.direction === "outbound" ? "You" : (m.fromName ?? c.vendorName)} · {when.format(new Date(m.at))}
-                    </p>
-                    <p className="mt-1 font-medium">{m.subject}</p>
-                    <p className="mt-2 whitespace-pre-wrap break-words text-sm">{m.body}</p>
-                    {m.files.length > 0 && (
-                      <ul className="mt-3 flex flex-col gap-1 text-sm" aria-label="Attached files">
-                        {m.files.map((f) => (
-                          <li key={f.id}>
-                            {f.url ? (
-                              <a href={f.url} className="inline-flex min-h-11 items-center break-all text-plum underline underline-offset-4">
-                                {f.name} ({fileSize(f.size)})
-                              </a>
-                            ) : (
-                              <span>
-                                {f.name} ({fileSize(f.size)})
-                              </span>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </li>
-                ))}
-              </ol>
-              <p className="border-t border-rosy/30 p-4 text-sm">
-                <Link href={`/app/events/${eventId}/inquiries/${c.inquiryId}`} className="text-plum underline underline-offset-4">
-                  Open the inquiry
-                </Link>
-              </p>
-            </details>
+                {c.status && <StatusBadge status={c.status} />}
+              </span>
+            </Link>
           </li>
         );
       })}
