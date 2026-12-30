@@ -94,7 +94,7 @@ test("save vendors and track their status (VND-3, VST-1)", async ({ page }, test
   await expect(heart(page, "Sugar & Lace Cakes")).toHaveAttribute("aria-pressed", "false");
   await heart(page, "Sweet Layers Bakery").click();
   const ask = page.getByRole("dialog", { name: "Remove Sweet Layers Bakery from My vendors?" });
-  await expect(ask).toContainText("Its status (Contacted) will be lost.");
+  await expect(ask).toContainText("Its status (Contacted) and any comparison notes will be lost.");
   await ask.getByRole("button", { name: "Cancel" }).click();
   await expect(heart(page, "Sweet Layers Bakery")).toHaveAttribute("aria-pressed", "true");
 

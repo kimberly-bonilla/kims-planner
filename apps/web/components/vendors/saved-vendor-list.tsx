@@ -190,7 +190,7 @@ export function SavedVendorList({ eventId, vendors }: { eventId: string; vendors
         title={removing ? `Remove ${removing.business_name} from My vendors?` : ""}
         description={
           removing && removing.status !== "saved"
-            ? `Its status (${vendorStatusLabel(removing.status)}) will be lost.${
+            ? `Its status (${vendorStatusLabel(removing.status)}) and any comparison notes will be lost.${
                 removing.listed ? " You can save it again from the directory." : " It's no longer in the directory, so it can't be saved again."
               }`
             : "You can save it again from the directory."
