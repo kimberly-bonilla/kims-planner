@@ -366,6 +366,15 @@ pnpm workspaces. `packages/core` has no React or Next imports, so both apps and 
   - [ ] A failed send shows on the message with Retry and is logged; double-click sends once.
   - [ ] Free / lapsed users can read history but see `UpgradePrompt` instead of the composer.
 
+### Slice 18c — Delete conversations and inquiries (added Dec 30, 2026)
+**Goal:** The user can delete a vendor conversation, or an inquiry at any stage.
+
+- **Features:** both ask for confirmation; deleting a conversation keeps the inquiry, and a later reply starts the conversation again; deleting an inquiry removes its photos and conversations, and later replies to it can't be delivered; refused while emails are going out; sending limits are not given back.
+- **Database changes:** functions `delete_conversation` and `delete_inquiry` (owner, Premium, editable event).
+- **API endpoints:** Actions `deleteConversation`, `deleteInquiry` (replaces `deleteDraftInquiry`).
+- **Components:** `DeleteConversationButton`, `DeleteInquiryButton`.
+- **Dependencies:** Slice 18.
+
 ### Slice 19 — Vendor comparison (CMP-1)
 **Goal:** User compares replying vendors side by side on price, availability, services, history and notes, typing the values in themselves.
 

@@ -1,5 +1,6 @@
 import type { ConversationThread } from "@/lib/messages";
 import { cn } from "@/lib/utils";
+import { DeleteConversationButton } from "./delete-conversation-button";
 import { LocalTime } from "./local-time";
 import { MarkRead } from "./mark-read";
 import { VendorHeader } from "./vendor-header";
@@ -44,6 +45,9 @@ export function ThreadView({ thread, eventId }: { thread: ConversationThread; ev
           </li>
         ))}
       </ol>
+      <div className="flex justify-end border-t border-rosy/30 p-4 sm:px-6">
+        <DeleteConversationButton eventId={eventId} conversationId={thread.id} vendorName={thread.vendorName} />
+      </div>
     </section>
   );
 }

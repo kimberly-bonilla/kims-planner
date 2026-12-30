@@ -141,4 +141,27 @@ describe.skipIf(!hasLocalSupabase)("vendor replies (Slice 17)", () => {
     expect(unread).toEqual([]);
     expect((await a.client.from("inquiry_vendors").update({ last_read_at: null }).eq("id", id)).error).not.toBeNull();
   });
+
+  it("owners delete a conversation, then its inquiry (Slice 18c)", async () => {
+    const id = claimed.inquiry_vendor_id;
+    const count = async () => (await adminClient().from("messages").select("id", { count: "exact", head: true }).eq("inquiry_vendor_id", id)).count;
+    expect((await b.client.rpc("delete_conversation", { target_inquiry_vendor_id: id })).error).not.toBeNull();
+    expect(await count()).toBeGreaterThan(0);
+    const deleted = await a.client.rpc("delete_conversation", { target_inquiry_vendor_id: id });
+    expect(deleted.error).toBeNull();
+    expect((deleted.data as { storage_path: string }[]).map((f) => f.storage_path)).toEqual([expect.stringMatching(/\/1-menu\.pdf$/)]);
+    expect(await count()).toBe(0);
+
+    // The vendor can still reply, which starts it again.
+    await reply(claimed.reply_token, `in-${randomUUID()}`, "Hello again.");
+    expect((await a.client.from("conversation_summaries").select("last_preview").eq("event_id", eventId)).data).toEqual([{ last_preview: "Hello again." }]);
+
+    const { data: row } = await a.client.from("inquiry_vendors").select("inquiry_id").eq("id", id).single();
+    const args = { target_inquiry_id: row!.inquiry_id as string };
+    expect((await b.client.rpc("delete_inquiry", args)).error).not.toBeNull();
+    expect((await a.client.rpc("delete_inquiry", args)).error).toBeNull();
+    expect((await a.client.from("inquiries").select("id")).data).toEqual([]);
+    expect(await count()).toBe(0);
+    expect((await a.client.from("saved_vendors").select("id").eq("id", savedId)).data).toHaveLength(1);
+  });
 });

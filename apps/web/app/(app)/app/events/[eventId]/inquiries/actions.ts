@@ -30,6 +30,7 @@ import type { EventRow } from "@/lib/events";
 import type { FormState, SimpleResult } from "@/lib/form-state";
 import { INQUIRY_BUCKET, prefillDetailsFor } from "@/lib/inquiries";
 import { emailSettings, sendToClaimed, type ClaimedVendor } from "@/lib/inquiry-send";
+import { removeMessageFiles } from "@/lib/message-files";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -222,10 +223,13 @@ export async function removeAttachment(eventId: string, inquiryId: string, attac
   return { ok: true };
 }
 
-/** Delete a draft, its photos and its vendor list, then go back to the list. */
-export async function deleteDraftInquiry(eventId: string, inquiryId: string): Promise<SimpleResult> {
+/**
+ * Delete an inquiry at any stage, with its photos, vendor list and
+ * conversations, then go back to the list. Refused while it's being sent.
+ */
+export async function deleteInquiry(eventId: string, inquiryId: string): Promise<SimpleResult> {
   const user = await requireUser();
-  const failed = { ok: false, message: "That draft couldn't be deleted. Please try again." } as const;
+  const failed = { ok: false, message: "That inquiry couldn't be deleted. Please try again." } as const;
   if (!uuid.safeParse(eventId).success || !uuid.safeParse(inquiryId).success) return failed;
   const problem = await writeProblem(eventId);
   if (problem) return { ok: false, message: problem };
@@ -233,18 +237,18 @@ export async function deleteDraftInquiry(eventId: string, inquiryId: string): Pr
   const supabase = await createClient();
   const folder = `${user.id}/${inquiryId}`;
   const { data: files } = await supabase.storage.from(INQUIRY_BUCKET).list(folder, { limit: 100 });
-  const { data, error } = await supabase
-    .from("inquiries")
-    .delete()
-    .eq("id", inquiryId)
-    .eq("event_id", eventId)
-    .select("id")
-    .maybeSingle();
-  if (error || !data) return failed;
+  // The database checks that it's theirs, and returns the vendors' files.
+  const { data, error } = await supabase.rpc("delete_inquiry", { target_inquiry_id: inquiryId });
+  if (error?.message === "inquiry_sending") {
+    return { ok: false, message: "This inquiry is still being sent. Try again in a few minutes." };
+  }
+  if (error) return failed;
   // Includes any upload that was never confirmed.
   if (files && files.length > 0) await supabase.storage.from(INQUIRY_BUCKET).remove(files.map((f) => `${folder}/${f.name}`));
+  await removeMessageFiles(data);
 
-  refresh(eventId);
+  // The bell is in every page's header, and its notifications may be gone.
+  revalidatePath("/app", "layout");
   redirect(`/app/events/${eventId}/inquiries`);
 }
 

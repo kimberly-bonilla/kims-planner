@@ -107,10 +107,12 @@ export default async function InquiryPage({ params }: Params) {
             vendorNames={inquiry.vendors.map((v) => v.name)}
             aiAvailable={openAiSettings() !== null}
           />
-          <div className="flex justify-end">
-            <DeleteInquiryButton eventId={event.id} inquiryId={inquiry.id} />
-          </div>
         </>
+      )}
+      {access.premium && (
+        <div className="flex justify-end">
+          <DeleteInquiryButton eventId={event.id} inquiryId={inquiry.id} status={inquiry.status} />
+        </div>
       )}
     </div>
   );
