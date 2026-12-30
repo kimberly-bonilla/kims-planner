@@ -95,7 +95,7 @@ describe.skipIf(!hasLocalSupabase)("vendor replies (Slice 17)", () => {
     expect((await a.client.from("saved_vendors").select("status").eq("id", savedId).single()).data?.status).toBe("replied");
     const { data: notes } = await a.client.from("notifications").select("type, title, link").eq("type", "vendor_reply");
     expect(notes).toHaveLength(1);
-    expect(notes![0]!.link).toBe(`/app/events/${eventId}/hub`);
+    expect(notes![0]!.link).toBe(`/app/events/${eventId}/hub?conversation=${claimed.inquiry_vendor_id}`);
     expect((await b.client.from("messages").select("id")).data).toEqual([]);
     expect((await b.client.from("notifications").select("id")).data).toEqual([]);
   });
@@ -120,5 +120,25 @@ describe.skipIf(!hasLocalSupabase)("vendor replies (Slice 17)", () => {
     expect((await b.client.storage.from("message-attachments").download(path)).data).toBeNull();
     expect((await a.client.storage.from("message-attachments").upload(`${a.id}/${messageId}/2-x.pdf`, Buffer.from("x"))).error).not.toBeNull();
     expect((await a.client.from("inbound_failures").select("id")).error).not.toBeNull();
+  });
+
+  it("the hub counts unread replies until the owner reads them (Slice 18)", async () => {
+    const id = claimed.inquiry_vendor_id;
+    const { data } = await reply(claimed.reply_token, `in-${randomUUID()}`, "One more thing.");
+    const messageId = (data as Reply[])[0]!.message_id;
+    const summary = async () => (await a.client.from("conversation_summaries").select("id, status, last_preview, last_direction, unread_count").eq("event_id", eventId)).data;
+    const { count } = await a.client.from("messages").select("id", { count: "exact", head: true }).eq("inquiry_vendor_id", id).eq("direction", "inbound");
+    expect(await summary()).toEqual([{ id, status: "replied", last_preview: "One more thing.", last_direction: "inbound", unread_count: count }]);
+    expect((await b.client.from("conversation_summaries").select("id")).data).toEqual([]);
+
+    const { data: newest } = await a.client.from("messages").select("created_at").eq("id", messageId).single();
+    const args = { target_inquiry_vendor_id: id, up_to: newest!.created_at as string };
+    expect((await b.client.rpc("mark_conversation_read", args)).data).toBe(false);
+    expect((await summary())![0]!.unread_count).toBe(count);
+    expect((await a.client.rpc("mark_conversation_read", args)).data).toBe(true);
+    expect((await summary())![0]!.unread_count).toBe(0);
+    const { data: unread } = await a.client.from("notifications").select("id").eq("type", "vendor_reply").is("read_at", null);
+    expect(unread).toEqual([]);
+    expect((await a.client.from("inquiry_vendors").update({ last_read_at: null }).eq("id", id)).error).not.toBeNull();
   });
 });

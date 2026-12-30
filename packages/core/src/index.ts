@@ -18,3 +18,4 @@ export * from "./inquiries";
 export * from "./inquiry-email";
 export * from "./inquiry-send";
 export * from "./inbound-email";
+export * from "./hub";

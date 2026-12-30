@@ -17,6 +17,7 @@ export const MESSAGE_BUCKET = "message-attachments";
 type ReplyRow = {
   message_id: string;
   inserted: boolean;
+  inquiry_vendor_id: string;
   owner_id: string;
   event_id: string;
   event_name: string;
@@ -63,7 +64,7 @@ async function notifyByEmail(admin: SupabaseClient, reply: RecordedReply, replyT
     vendorName: reply.vendorName,
     eventName: reply.eventName,
     replyText,
-    link: `${publicSiteUrl()}/app/events/${reply.eventId}/hub`,
+    link: `${publicSiteUrl()}/app/events/${reply.eventId}/hub/${reply.conversationId}`,
   });
   const result = await sendEmail(settings, { from: `"Kim's Planner" <${settings.fromAddress}>`, to, subject: email.subject, textBody: email.text }, [], "notification");
   if (!result.ok) throw new Error(result.error);
@@ -99,6 +100,7 @@ export function inboundDeps(admin: SupabaseClient, settings: ReceivingSettings, 
       return {
         messageId: row.message_id,
         inserted: row.inserted,
+        conversationId: row.inquiry_vendor_id,
         ownerId: row.owner_id,
         eventId: row.event_id,
         eventName: row.event_name,
