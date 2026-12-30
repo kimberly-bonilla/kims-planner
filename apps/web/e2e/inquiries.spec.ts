@@ -446,6 +446,17 @@ test("Premium: send the approved inquiry to each vendor, retry a failure (OUT-6)
   await expect(conversations.getByRole("link")).toHaveCount(2);
   await expect(conversations).not.toContainText("unread");
 
+  // ---- Slice 18c: delete the other conversation. The inquiry stays. ----
+  await conversations.getByRole("link", { name: /Sugar & Lace Cakes/ }).click();
+  await page.getByRole("button", { name: "Delete conversation" }).click();
+  const deleteDialog = page.getByRole("dialog", { name: "Delete this conversation?" });
+  await expect(deleteDialog).toContainText("Your messages with Sugar & Lace Cakes");
+  await expectNoA11yViolations(page);
+  await deleteDialog.getByRole("button", { name: "Delete conversation" }).click();
+  await expect(page).toHaveURL(/\/hub$/);
+  await expect(conversations.getByRole("link")).toHaveCount(1);
+  await expect(conversations).toContainText("Sweet Layers Bakery");
+
   // Without Premium the messages are hidden, not deleted.
   await service().from("subscriptions").update({ status: "canceled", current_period_end: new Date(Date.now() - 864e5).toISOString() }).eq("user_id", userId);
   await page.goto(`${eventUrl}/hub/${vendorRow!.id}`);
@@ -453,6 +464,18 @@ test("Premium: send the approved inquiry to each vendor, retry a failure (OUT-6)
   await expect(page.getByRole("list", { name: "Messages with Sweet Layers Bakery" })).toHaveCount(0);
   const { data: kept } = await service().from("messages").select("id").eq("inquiry_vendor_id", vendorRow!.id);
   expect(kept).toHaveLength(2);
+
+  // With Premium again: deleting the sent inquiry removes its conversations and files.
+  await service().from("subscriptions").update({ status: "active", current_period_end: new Date(Date.now() + 30 * 864e5).toISOString() }).eq("user_id", userId);
+  await page.goto(`${eventUrl}/inquiries/${inquiryId}`);
+  await page.getByRole("button", { name: "Delete inquiry" }).click();
+  await page.getByRole("dialog", { name: "Delete this inquiry?" }).getByRole("button", { name: "Delete inquiry" }).click();
+  await expect(page).toHaveURL(/\/inquiries$/);
+  await expect(page.getByText("No inquiries yet.")).toBeVisible();
+  await page.goto(`${eventUrl}/hub`);
+  await expect(page.getByText("No messages yet.")).toBeVisible();
+  const { data: leftFiles } = await service().storage.from("message-attachments").list(`${userId}/${inbound![0]!.id}`);
+  expect(leftFiles).toEqual([]);
 });
 
 test("free plan: contacting vendors shows what Premium adds", async ({ page }, testInfo) => {
