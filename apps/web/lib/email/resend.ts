@@ -30,25 +30,34 @@ export type EmailAttachment = { name: string; contentBase64: string; contentType
 export type SendResult = { ok: true; messageId: string } | { ok: false; error: string };
 
 /** An email to send: Reply-To is optional (notifications to users have none). */
-type EmailToSend = Omit<OutboundEmail, "replyTo"> & { replyTo?: string };
+type EmailToSend = Omit<OutboundEmail, "replyTo"> & { replyTo?: string; headers?: Record<string, string> };
 
-/** Send one email through Resend's API. Never throws. */
+/**
+ * Send one email through Resend's API. Never throws. With an idempotency
+ * key, Resend sends that email once even if asked again within 24 hours.
+ */
 export async function sendEmail(
   settings: EmailSettings,
   email: EmailToSend,
   attachments: EmailAttachment[],
-  category: "inquiry" | "notification" = "inquiry",
+  category: "inquiry" | "notification" | "reply" = "inquiry",
+  idempotencyKey?: string,
 ): Promise<SendResult> {
   try {
     const res = await fetch(`${settings.apiUrl}/emails`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${settings.apiKey}`, "Content-Type": "application/json" },
+      headers: {
+        Authorization: `Bearer ${settings.apiKey}`,
+        "Content-Type": "application/json",
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+      },
       body: JSON.stringify({
         from: email.from,
         to: [email.to],
         ...(email.replyTo ? { reply_to: email.replyTo } : {}),
         subject: email.subject,
         text: email.textBody,
+        ...(email.headers && Object.keys(email.headers).length > 0 ? { headers: email.headers } : {}),
         tags: [{ name: "category", value: category }],
         attachments: attachments.map((a) => ({ filename: a.name, content: a.contentBase64, content_type: a.contentType })),
       }),

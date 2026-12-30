@@ -4,7 +4,7 @@ import type { ConversationSummary, ConversationThread } from "@/lib/messages";
 import { cn } from "@/lib/utils";
 import { ConversationList } from "./conversation-list";
 import { HubFilters } from "./hub-filters";
-import { ThreadView } from "./thread-view";
+import { ThreadView, type ReplyAccess } from "./thread-view";
 
 /**
  * Two panes side by side on wide screens. On smaller screens one at a time:
@@ -18,6 +18,7 @@ export function HubLayout({
   categories,
   clearHref,
   thread,
+  access,
 }: {
   eventId: string;
   filters: Filters;
@@ -29,6 +30,7 @@ export function HubLayout({
   /** Link that removes the filters, or null when none are on. */
   clearHref: string | null;
   thread: ConversationThread | null;
+  access: ReplyAccess;
 }) {
   return (
     <div className="grid gap-6 lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start">
@@ -58,7 +60,7 @@ export function HubLayout({
           <Link href={hubHref(eventId, filters)} className="inline-flex min-h-11 items-center self-start text-sm font-medium text-plum underline underline-offset-4 lg:hidden">
             <span aria-hidden="true">←&nbsp;</span>Back to all messages
           </Link>
-          <ThreadView key={thread.id} thread={thread} eventId={eventId} />
+          <ThreadView key={thread.id} thread={thread} eventId={eventId} access={access} />
         </div>
       ) : (
         <div className="hidden rounded-lg border border-rosy/40 bg-white p-10 text-center shadow-sm lg:block">

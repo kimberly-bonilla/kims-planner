@@ -142,6 +142,31 @@ describe.skipIf(!hasLocalSupabase)("vendor replies (Slice 17)", () => {
     expect((await a.client.from("inquiry_vendors").update({ last_read_at: null }).eq("id", id)).error).not.toBeNull();
   });
 
+  it("a hub reply is saved once, can fail and be retried (Slice 18b)", async () => {
+    const id = claimed.inquiry_vendor_id;
+    const messageId = randomUUID();
+    const args = { target_inquiry_vendor_id: id, new_message_id: messageId, reply_body: "Could we come for a tasting?" };
+    expect((await b.client.rpc("start_hub_reply", args)).error?.message).toContain("hub_reply_not_allowed");
+
+    // The same reply twice at once is claimed once.
+    const both = await Promise.all([a.client.rpc("start_hub_reply", args), a.client.rpc("start_hub_reply", args)]);
+    expect(both.map((r) => r.error)).toEqual([null, null]);
+    const rows = both.flatMap((r) => r.data as Record<string, unknown>[]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ message_id: messageId, to_email: "hello@sweetlayers.example.com", reply_token: claimed.reply_token, subject: "Re: Cake for June 15", in_reply_to: "<abc@mail.example.com>" });
+
+    const result = { target_message_id: messageId, succeeded: false, provider_id: null, from_address: "outreach@kimsplanner.test" };
+    expect((await a.client.rpc("record_hub_reply", result)).error).not.toBeNull();
+    const status = async () => (await a.client.from("messages").select("send_status").eq("id", messageId).single()).data?.send_status;
+    expect((await adminClient().rpc("record_hub_reply", result)).error).toBeNull();
+    expect(await status()).toBe("failed");
+    expect((await b.client.rpc("start_hub_reply_retry", { target_message_id: messageId })).error).not.toBeNull();
+    expect((await a.client.rpc("start_hub_reply_retry", { target_message_id: messageId })).data).toHaveLength(1);
+    await adminClient().rpc("record_hub_reply", { ...result, succeeded: true, provider_id: `out-${randomUUID()}` });
+    expect(await status()).toBe("sent");
+    expect((await a.client.from("saved_vendors").select("status").eq("id", savedId).single()).data?.status).toBe("replied");
+  });
+
   it("owners delete a conversation, then its inquiry (Slice 18c)", async () => {
     const id = claimed.inquiry_vendor_id;
     const count = async () => (await adminClient().from("messages").select("id", { count: "exact", head: true }).eq("inquiry_vendor_id", id)).count;

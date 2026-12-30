@@ -35,7 +35,7 @@ function FieldFrame({
       </Label>
       {children({ id, "aria-invalid": error ? true : undefined, "aria-describedby": describedBy })}
       {hint && !error && (
-        <p id={`${id}-hint`} className="text-xs text-cloak">
+        <p id={`${id}-hint`} className="text-xs text-cloak [overflow-wrap:anywhere]">
           {hint}
         </p>
       )}

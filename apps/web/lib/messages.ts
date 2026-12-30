@@ -1,11 +1,13 @@
 import "server-only";
 import { cache } from "react";
 import { z } from "zod";
-import type { VendorCategory, VendorStatus } from "@kims-planner/core";
+import { replyRecipient, type VendorCategory, type VendorStatus } from "@kims-planner/core";
 import { createClient } from "@/lib/supabase/server";
 import { MESSAGE_BUCKET } from "@/lib/vendor-replies";
 
 export type MessageFile = { id: string; name: string; size: number; url: string | null };
+
+export type Delivery = "sending" | "sent" | "failed";
 
 export type Message = {
   id: string;
@@ -14,6 +16,10 @@ export type Message = {
   subject: string;
   body: string;
   at: string;
+  /** Replies from the app are saved before they're sent, so one can still be on its way or have failed. */
+  delivery: Delivery;
+  /** Failed, or stuck sending for over 10 minutes. */
+  canRetry: boolean;
   files: MessageFile[];
 };
 
@@ -28,6 +34,7 @@ export type ConversationSummary = {
   lastSubject: string;
   lastPreview: string;
   lastAt: string;
+  lastDelivery: Delivery;
   unreadCount: number;
 };
 
@@ -43,6 +50,8 @@ export type ConversationThread = {
   email: string | null;
   phone: string | null;
   website: string | null;
+  /** The address a reply goes to. */
+  replyTo: string | null;
   messages: Message[];
   /** When the newest message here was saved: reading marks everything up to it. */
   readUpTo: string;
@@ -50,6 +59,8 @@ export type ConversationThread = {
 
 /** Links to vendors' files work for this long after the page loads. */
 const FILE_LINK_SECONDS = 60 * 60;
+/** Same as start_hub_reply_retry in the database. */
+const STUCK_AFTER_MS = 10 * 60 * 1000;
 
 type SummaryRow = {
   id: string;
@@ -60,6 +71,7 @@ type SummaryRow = {
   last_subject: string;
   last_preview: string;
   last_at: string;
+  last_send_status: Delivery;
   unread_count: number;
 };
 
@@ -68,7 +80,7 @@ export const getConversationSummaries = cache(async (eventId: string): Promise<C
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("conversation_summaries")
-    .select("id, vendor_name, category, status, last_direction, last_subject, last_preview, last_at, unread_count")
+    .select("id, vendor_name, category, status, last_direction, last_subject, last_preview, last_at, last_send_status, unread_count")
     .eq("event_id", eventId)
     .order("last_at", { ascending: false })
     .order("id")
@@ -83,6 +95,7 @@ export const getConversationSummaries = cache(async (eventId: string): Promise<C
     lastSubject: row.last_subject,
     lastPreview: row.last_preview,
     lastAt: row.last_at,
+    lastDelivery: row.last_send_status,
     unreadCount: row.unread_count,
   }));
 });
@@ -102,6 +115,9 @@ type ThreadRow = {
     id: string;
     direction: Message["direction"];
     from_name: string | null;
+    from_email: string;
+    send_status: Delivery;
+    claimed_at: string | null;
     subject: string;
     body_text: string;
     sent_or_received_at: string;
@@ -117,7 +133,7 @@ export const getConversationThread = cache(async (eventId: string, id: string): 
   const { data: row, error } = await supabase
     .from("inquiry_vendors")
     .select(
-      "id, inquiry_id, vendor_name, vendor_email, saved_vendor:saved_vendors(status, vendor:vendors(id, business_name, contact_email, phone, website)), inquiry:inquiries!inner(event_id, category), messages!inner(id, direction, from_name, subject, body_text, sent_or_received_at, created_at, message_attachments(id, filename, size_bytes, storage_path))",
+      "id, inquiry_id, vendor_name, vendor_email, saved_vendor:saved_vendors(status, vendor:vendors(id, business_name, contact_email, phone, website)), inquiry:inquiries!inner(event_id, category), messages!inner(id, direction, from_name, from_email, send_status, claimed_at, subject, body_text, sent_or_received_at, created_at, message_attachments(id, filename, size_bytes, storage_path))",
     )
     .eq("id", id)
     .eq("inquiry.event_id", eventId)
@@ -138,6 +154,8 @@ export const getConversationThread = cache(async (eventId: string, id: string): 
     (a, b) => a.sent_or_received_at.localeCompare(b.sent_or_received_at) || a.created_at.localeCompare(b.created_at),
   );
   const vendor = row.saved_vendor?.vendor ?? null;
+  const lastInbound = messages.findLast((m) => m.direction === "inbound");
+  const stuckBefore = Date.now() - STUCK_AFTER_MS;
   return {
     id: row.id,
     inquiryId: row.inquiry_id,
@@ -149,6 +167,7 @@ export const getConversationThread = cache(async (eventId: string, id: string): 
     email: vendor?.contact_email ?? row.vendor_email,
     phone: vendor?.phone ?? null,
     website: vendor?.website ?? null,
+    replyTo: replyRecipient(lastInbound?.from_email ?? null, row.vendor_email),
     messages: messages.map((m) => ({
       id: m.id,
       direction: m.direction,
@@ -156,6 +175,8 @@ export const getConversationThread = cache(async (eventId: string, id: string): 
       subject: m.subject,
       body: m.body_text,
       at: m.sent_or_received_at,
+      delivery: m.send_status,
+      canRetry: m.send_status === "failed" || (m.send_status === "sending" && m.claimed_at !== null && Date.parse(m.claimed_at) < stuckBefore),
       // Stored as 1-…, 2-…: keep the order the vendor attached them in.
       files: [...m.message_attachments]
         .sort((x, y) => x.storage_path.localeCompare(y.storage_path, undefined, { numeric: true }))
