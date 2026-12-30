@@ -567,6 +567,123 @@ test("Premium: send the approved inquiry to each vendor, retry a failure (OUT-6)
   expect(leftFiles).toEqual([]);
 });
 
+test("Flow B: one inquiry, five vendors, their replies, compare and confirm (CNF-1…CNF-4)", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  const userId = await signIn(page, `flow-b-${testInfo.project.name}`);
+  await page.goto("/app/events/new");
+  await page.getByLabel("Event name").fill("Jordan & Ash's Wedding");
+  await page.getByLabel("Event date").fill("2028-06-15");
+  await page.getByRole("button", { name: "Create event" }).click();
+  await expect(page).toHaveURL(/\/app\/events\/[0-9a-f-]{36}$/);
+  const eventUrl = page.url();
+  const eventId = eventUrl.split("/").pop()!;
+  await startTrial(userId);
+  // A Cake budget line without a price yet.
+  await page.goto(`${eventUrl}/budget`);
+  await page.getByRole("button", { name: "Add suggested categories" }).click();
+  await page.getByRole("button", { name: "+ Add expense to Cake" }).click();
+  const add = page.getByRole("dialog", { name: "Add an expense to Cake" });
+  await add.getByLabel("Description").fill("Wedding cake");
+  await add.getByRole("button", { name: "Add expense" }).click();
+  await expect(add).toBeHidden();
+
+  const bakers = ["Harbour Cake Studio", "Lakeside Patisserie", "Sugar & Lace Cakes", "Sweet Layers Bakery", "Windy City Wedding Cakes"];
+  await page.goto("/app/vendors?category=bakers");
+  for (const name of bakers) {
+    await page.getByRole("button", { name: `Save ${name}`, exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: `${name} was saved to My vendors.` })).toBeAttached();
+  }
+
+  // One inquiry to all five.
+  const subject = `Five bakers ${testInfo.project.name} ${Date.now()}`;
+  await page.goto(`${eventUrl}/inquiries/new?category=bakers`);
+  for (const name of bakers) await page.getByTestId("contact-bakers").getByLabel(new RegExp(name)).check();
+  await page.getByRole("button", { name: "Write to 5 bakers" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Inquiry to bakers" })).toBeVisible();
+  const inquiryId = page.url().split("/").pop()!;
+  await page.getByRole("button", { name: "I’ll write it myself" }).click();
+  await page.getByLabel("Subject").fill(subject);
+  await page.getByLabel("Message").fill("Hello,\n\nWe'd love a three-tier cake.\n\nJordan");
+  await page.getByRole("button", { name: "Approve email" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Approve email" }).click();
+  await page.getByRole("button", { name: "Send to 5 vendors" }).click();
+  await page.getByRole("dialog", { name: "Send to 5 vendors?" }).getByRole("button", { name: "Send now" }).click();
+  await expect(page.getByTestId("send-result")).toContainText("Sent to 5 vendors.", { timeout: 30_000 });
+
+  // Every vendor replies.
+  const { data: contacted } = await service().from("inquiry_vendors").select("id, reply_token, vendor_email, vendor_name").eq("inquiry_id", inquiryId);
+  expect(contacted).toHaveLength(5);
+  for (const v of contacted!) {
+    const id = `em-b-${v.reply_token}`;
+    const to = [`reply+${v.reply_token}@reply.kimsplanner.test`];
+    await fetch("http://localhost:3998/inbound", {
+      method: "POST",
+      body: JSON.stringify({ id, from: v.vendor_email, to, subject: `Re: ${subject}`, text: `Yes, we're free. ${v.vendor_name}`, message_id: `<${id}@example.com>` }),
+    });
+    const body = JSON.stringify({ type: "email.received", created_at: new Date().toISOString(), data: { email_id: id, from: v.vendor_email, to, subject: `Re: ${subject}` } });
+    const ts = String(Math.floor(Date.now() / 1000));
+    const response = await page.request.post("/api/webhooks/resend", {
+      data: body,
+      headers: { "content-type": "application/json", "svix-id": `msg-${id}`, "svix-timestamp": ts, "svix-signature": signWebhook(WEBHOOK_SECRET, `msg-${id}`, ts, body) },
+    });
+    expect(response.status()).toBe(200);
+  }
+
+  // Compare all five, write a price, and confirm the winner there.
+  await page.goto(`${eventUrl}/compare`);
+  const columns = page.getByRole("list", { name: "Bakers to compare" }).locator(":scope > li");
+  await expect(columns).toHaveCount(5);
+  await page.getByLabel("Price for Sweet Layers Bakery").fill("$450 with delivery");
+  await page.getByLabel("Price for Sweet Layers Bakery").blur();
+  await expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toHaveCount(1, { timeout: 15_000 });
+  const winner = columns.filter({ has: page.getByRole("heading", { name: "Sweet Layers Bakery" }) });
+  await winner.getByRole("button", { name: "Confirm Vendor Sweet Layers Bakery" }).click();
+  const dialog = page.getByRole("dialog", { name: "Confirm Sweet Layers Bakery?" });
+  await expect(dialog).toContainText("Your price note: $450 with delivery");
+  await expectNoA11yViolations(page);
+  await dialog.getByRole("button", { name: "Confirm Vendor" }).click();
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
+  await expect(winner.getByText("Add the price you agreed in your Cake budget.", { exact: true })).toBeVisible();
+  await expect(winner.getByText("Confirmed", { exact: true })).toBeVisible();
+  await expect(winner.getByRole("button", { name: /Confirm Vendor/ })).toHaveCount(0);
+  await expectNoA11yViolations(page);
+
+  // The conversation is all still there.
+  await winner.getByRole("link", { name: /Open conversation/ }).click();
+  const messages = page.getByRole("list", { name: "Messages with Sweet Layers Bakery" }).locator(":scope > li");
+  await expect(messages).toHaveCount(2);
+  await expect(messages.nth(1)).toContainText("Yes, we're free.");
+
+  // The budget asks for the price. The note is never filled in.
+  await page.getByRole("link", { name: "Go to Budget" }).click();
+  const cakeRow = page.getByRole("row", { name: /Wedding cake/ });
+  await expect(cakeRow).toHaveAttribute("data-needs-price", "true");
+  await expect(cakeRow).toContainText("Add the price you agreed with Sweet Layers Bakery");
+  await expect(cakeRow).toContainText("Not set");
+
+  // Confirming from the conversation works too. There's no spare line, so it offers one.
+  const harbour = contacted!.find((v) => v.vendor_name === "Harbour Cake Studio")!;
+  await page.goto(`${eventUrl}/hub/${harbour.id}`);
+  await page.getByRole("button", { name: "Confirm Vendor Harbour Cake Studio" }).click();
+  await page.getByRole("dialog", { name: "Confirm Harbour Cake Studio?" }).getByRole("button", { name: "Confirm Vendor" }).click();
+  await page.getByRole("button", { name: "Add a Cake budget line for Harbour Cake Studio" }).click({ timeout: 15_000 });
+  await expect(page.getByText("Add the price you agreed in your Cake budget.", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("list", { name: "Messages with Harbour Cake Studio" }).locator(":scope > li")).toHaveCount(2);
+  await expectNoA11yViolations(page);
+
+  // Their details are saved, and shown on the dashboard and in the event's details.
+  const { data: confirmed } = await service().from("saved_vendors").select("confirmed_snapshot").eq("event_id", eventId).eq("status", "confirmed");
+  expect(confirmed!.map((c) => (c.confirmed_snapshot as { contact_email: string }).contact_email).sort()).toEqual(["hello@sweetlayers.example.com", "studio@harbourcakes.example.com"]);
+  for (const path of ["", "/settings"]) {
+    await page.goto(`${eventUrl}${path}`);
+    const card = page.getByRole("region", { name: "Your vendors" });
+    await expect(card.getByRole("listitem")).toHaveCount(2);
+    await expect(card.getByRole("link", { name: "(416) 555-0101" })).toHaveAttribute("href", "tel:4165550101");
+    await expect(card.getByRole("link", { name: "Add the price you agreed with Sweet Layers Bakery" })).toBeVisible();
+    await expectNoA11yViolations(page);
+  }
+});
+
 test("free plan: contacting vendors shows what Premium adds", async ({ page }, testInfo) => {
   await signIn(page, `free-${testInfo.project.name}`);
   const eventUrl = await createEventWithVendors(page);

@@ -1,6 +1,7 @@
 import { ComparisonPanel } from "@/components/compare/comparison-panel";
 import { UpgradePrompt } from "@/components/premium/upgrade-prompt";
 import type { ConversationThread } from "@/lib/messages";
+import type { SavedVendor } from "@/lib/saved-vendors";
 import { cn } from "@/lib/utils";
 import { DeleteConversationButton } from "./delete-conversation-button";
 import { LocalTime } from "./local-time";
@@ -19,11 +20,21 @@ export type ReplyAccess = { premium: boolean; sendingAvailable: boolean; aiAvail
  * One vendor's conversation, oldest message first, with the files, and a box
  * to reply. Without Premium the history stays readable (Slice 18b).
  */
-export function ThreadView({ thread, eventId, access }: { thread: ConversationThread; eventId: string; access: ReplyAccess }) {
+export function ThreadView({
+  thread,
+  savedVendor,
+  eventId,
+  access,
+}: {
+  thread: ConversationThread;
+  savedVendor: SavedVendor | null;
+  eventId: string;
+  access: ReplyAccess;
+}) {
   return (
     <section aria-labelledby="thread-heading" className="rounded-lg border border-rosy/40 bg-white shadow-sm">
       <MarkRead conversationId={thread.id} upTo={thread.readUpTo} />
-      <VendorHeader thread={thread} eventId={eventId} />
+      <VendorHeader thread={thread} savedVendor={savedVendor} eventId={eventId} />
       {thread.comparison && (
         <ComparisonPanel
           eventId={eventId}

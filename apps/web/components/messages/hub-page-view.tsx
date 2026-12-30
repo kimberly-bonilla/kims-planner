@@ -47,6 +47,7 @@ export async function HubPageView({ eventId, filters, thread = null }: { eventId
           categories={[...new Set(conversations.map((c) => c.category))]}
           clearHref={hasHubFilters(filters) ? hubHref(eventId, { category: null, status: null }) : null}
           thread={thread}
+          savedVendor={vendors.find((v) => v.id === thread?.comparison?.savedVendorId) ?? null}
           access={{ premium: access.premium, sendingAvailable: emailSettings() !== null, aiAvailable: openAiSettings() !== null }}
         />
       )}

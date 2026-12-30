@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { COMPARISON_FIELDS, type ComparisonGroup } from "@kims-planner/core";
 import { LocalDate } from "@/components/messages/local-time";
+import { ConfirmVendorButton } from "@/components/vendors/confirm-vendor-button";
 import { StatusBadge } from "@/components/vendors/vendor-status";
+import type { SavedVendor } from "@/lib/saved-vendors";
 import { ComparisonCell } from "./comparison-cell";
 
 /**
@@ -9,19 +11,30 @@ import { ComparisonCell } from "./comparison-cell";
  * all of them (subgrid), and one card per vendor on phones. The same markup
  * for both, so every field exists once and reads vendor by vendor.
  */
-export function ComparisonTable({ eventId, group, editable }: { eventId: string; group: ComparisonGroup; editable: boolean }) {
+export function ComparisonTable({
+  eventId,
+  group,
+  savedVendors,
+  editable,
+}: {
+  eventId: string;
+  group: ComparisonGroup;
+  savedVendors: SavedVendor[];
+  editable: boolean;
+}) {
+  const saved = new Map(savedVendors.map((v) => [v.id, v]));
   return (
     // Many vendors scroll sideways here, not the whole page.
     <div className="relative md:overflow-x-auto md:pb-2">
       <ul
         aria-label={`${group.label} to compare`}
-        className="flex flex-col gap-4 md:grid md:auto-cols-[minmax(16rem,1fr)] md:grid-flow-col md:grid-rows-[repeat(6,auto)] md:gap-x-4 md:gap-y-0"
+        className="flex flex-col gap-4 md:grid md:auto-cols-[minmax(16rem,1fr)] md:grid-flow-col md:grid-rows-[repeat(7,auto)] md:gap-x-4 md:gap-y-0"
       >
         {group.vendors.map((v) => (
           <li
             key={v.savedVendorId}
             data-testid={`compare-${v.savedVendorId}`}
-            className="flex min-w-0 flex-col gap-4 rounded-lg border border-rosy/40 bg-white p-4 shadow-sm md:row-span-6 md:grid md:grid-rows-subgrid"
+            className="flex min-w-0 flex-col gap-4 rounded-lg border border-rosy/40 bg-white p-4 shadow-sm md:row-span-7 md:grid md:grid-rows-subgrid"
           >
             <div className="flex flex-col items-start gap-2">
               <h2 className="max-w-full break-words font-serif text-2xl text-plum">{v.name}</h2>
@@ -53,6 +66,8 @@ export function ComparisonTable({ eventId, group, editable }: { eventId: string;
                 <p>None in the app</p>
               )}
             </div>
+            {/* Missing only for a vendor that left the directory, whose details can't be saved. */}
+            {saved.has(v.savedVendorId) && <ConfirmVendorButton eventId={eventId} vendor={saved.get(v.savedVendorId)!} priceNote={v.notes.price} />}
           </li>
         ))}
       </ul>

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   countTasks,
+  countVendorStatuses,
   eventTypeLabel,
   formatEventDate,
   formatMoney,
@@ -12,6 +13,7 @@ import { LaceBorder } from "@/components/brand/lace-border";
 import { CountdownCard } from "@/components/dashboard/countdown-card";
 import { SummaryCard } from "@/components/dashboard/summary-card";
 import { UpcomingList } from "@/components/dashboard/upcoming-list";
+import { ConfirmedVendorsCard } from "@/components/vendors/confirmed-vendors-card";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getBudgetSummary } from "@/lib/budget";
@@ -19,7 +21,7 @@ import { getUpcomingAppointments } from "@/lib/calendar";
 import { getEventAccess } from "@/lib/event-access";
 import { getEventOr404 } from "@/lib/events";
 import { getRsvpCounts } from "@/lib/guests";
-import { getSavedVendorCounts } from "@/lib/saved-vendors";
+import { getSavedVendors } from "@/lib/saved-vendors";
 import { getTasks } from "@/lib/tasks";
 
 type Params = { params: Promise<{ eventId: string }> };
@@ -33,15 +35,16 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 export default async function EventDashboardPage({ params }: Params) {
   const event = await getEventOr404((await params).eventId);
   const serverToday = utcDateString(new Date());
-  const [rsvp, budget, vendors, taskList, appointments, access] = await Promise.all([
+  const [rsvp, budget, { vendors: savedVendors }, taskList, appointments, access] = await Promise.all([
     getRsvpCounts(event.id),
     getBudgetSummary(event.id),
-    getSavedVendorCounts(event.id),
+    getSavedVendors(event.id),
     getTasks(event.id),
     getUpcomingAppointments(event.id, serverToday),
     getEventAccess(event.id),
   ]);
   const tasks = countTasks(taskList);
+  const vendors = countVendorStatuses(savedVendors);
   const vendorsHref = `/app/events/${event.id}/vendors`;
   const guestsHref = `/app/events/${event.id}/guests`;
   const budgetHref = `/app/events/${event.id}/budget`;
@@ -140,6 +143,8 @@ export default async function EventDashboardPage({ params }: Params) {
         {/* Two columns wide: its own row on tablets, beside Checklist on laptops, so the grid stays even. */}
         <UpcomingList eventId={event.id} serverToday={serverToday} tasks={taskList} appointments={appointments} />
       </div>
+
+      <ConfirmedVendorsCard eventId={event.id} vendors={savedVendors} />
     </div>
   );
 }

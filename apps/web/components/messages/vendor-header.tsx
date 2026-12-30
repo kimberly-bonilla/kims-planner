@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { phoneHref, safeWebsiteUrl, vendorCategoryLabel, websiteLabel } from "@kims-planner/core";
+import { ConfirmVendorButton } from "@/components/vendors/confirm-vendor-button";
 import { StatusBadge } from "@/components/vendors/vendor-status";
 import type { ConversationThread } from "@/lib/messages";
+import type { SavedVendor } from "@/lib/saved-vendors";
 
 const link = "inline-flex min-h-11 items-center break-all text-plum underline underline-offset-4";
 
-/** Who the conversation is with: status, contact details and the way back to the inquiry. */
-export function VendorHeader({ thread, eventId }: { thread: ConversationThread; eventId: string }) {
+/** Who the conversation is with: status, contact details, the way back to the inquiry, and Confirm Vendor. */
+export function VendorHeader({ thread, savedVendor, eventId }: { thread: ConversationThread; savedVendor: SavedVendor | null; eventId: string }) {
   const website = safeWebsiteUrl(thread.website);
   return (
     <header className="flex flex-col gap-2 border-b border-rosy/30 p-4 sm:p-6">
@@ -54,6 +56,7 @@ export function VendorHeader({ thread, eventId }: { thread: ConversationThread; 
           </Link>
         )}
       </p>
+      {savedVendor && <ConfirmVendorButton eventId={eventId} vendor={savedVendor} priceNote={thread.comparison?.notes.price ?? ""} />}
     </header>
   );
 }

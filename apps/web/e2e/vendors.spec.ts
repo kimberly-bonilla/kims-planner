@@ -30,7 +30,7 @@ test("browse, filter, search and open vendor profiles (VND-1, VND-2)", async ({ 
   await expect(page).toHaveURL(/\/app\/vendors$/);
   await expect(page.getByRole("heading", { level: 1, name: "Vendor directory" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "All vendors" })).toBeVisible();
-  await expect(status(page)).toHaveText("30 vendors");
+  await expect(status(page)).toHaveText("32 vendors");
   await expect(page.getByRole("article")).toHaveCount(24);
   await expectNoA11yViolations(page);
   await expectNoSidewaysScroll(page);
@@ -39,13 +39,13 @@ test("browse, filter, search and open vendor profiles (VND-1, VND-2)", async ({ 
   await page.getByRole("link", { name: "Next page" }).click();
   await expect(page).toHaveURL(/\/app\/vendors\?page=2$/);
   await expect(page.getByText("Page 2 of 2")).toBeVisible();
-  await expect(page.getByRole("article")).toHaveCount(6);
+  await expect(page.getByRole("article")).toHaveCount(8);
 
   // Category filter (chips are links, so the URL changes and page 1 is shown)
   await page.getByRole("link", { name: "Bakers", exact: true }).click();
   await expect(page).toHaveURL(/\/app\/vendors\?category=bakers$/);
   await expect(page.getByRole("heading", { level: 2, name: "Bakers" })).toBeVisible();
-  await expect(status(page)).toHaveText("3 vendors");
+  await expect(status(page)).toHaveText("5 vendors");
   await expect(page.getByRole("link", { name: "Bakers", exact: true })).toHaveAttribute("aria-current", "page");
   // The unpublished sample bakery never appears.
   await expect(page.getByText("Hidden Draft Bakery")).toHaveCount(0);
@@ -62,7 +62,7 @@ test("browse, filter, search and open vendor profiles (VND-1, VND-2)", async ({ 
   // Back button returns to the previous filters
   await page.goBack();
   await expect(page).toHaveURL(/\/app\/vendors\?category=bakers$/);
-  await expect(status(page)).toHaveText("3 vendors");
+  await expect(status(page)).toHaveText("5 vendors");
 
   // Text search across names and descriptions, every word
   await page.getByRole("link", { name: "All", exact: true }).click();
@@ -103,7 +103,7 @@ test("browse, filter, search and open vendor profiles (VND-1, VND-2)", async ({ 
   await expect(status(page)).toHaveText("0 vendors matching “no such vendor anywhere”");
   await page.getByRole("link", { name: "Clear filters" }).click();
   await expect(page).toHaveURL(/\/app\/vendors$/);
-  await expect(status(page)).toHaveText("30 vendors");
+  await expect(status(page)).toHaveText("32 vendors");
 });
 
 test("unknown or malformed vendor links are a 404, and odd URLs fall back safely", async ({ page }, testInfo) => {
@@ -115,7 +115,7 @@ test("unknown or malformed vendor links are a 404, and odd URLs fall back safely
   // An unknown category and a bad page number are ignored rather than erroring.
   const res = await page.goto("/app/vendors?category=plumbers&page=abc");
   expect(res?.status()).toBe(200);
-  await expect(status(page)).toHaveText("30 vendors");
+  await expect(status(page)).toHaveText("32 vendors");
 
   // A crafted "from" can't send "Back to vendors" anywhere but the directory.
   await page.goto("/app/vendors?q=Sweet%20Layers");

@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { eventToFormValues } from "@kims-planner/core";
 import { EventForm } from "@/components/events/event-form";
+import { ConfirmedVendorsCard } from "@/components/vendors/confirmed-vendors-card";
 import { Card } from "@/components/ui/card";
 import { getEventAccess } from "@/lib/event-access";
 import { getEventOr404 } from "@/lib/events";
+import { getSavedVendors } from "@/lib/saved-vendors";
 import { updateEvent } from "../../actions";
 
 type Params = { params: Promise<{ eventId: string }> };
@@ -12,7 +14,7 @@ export const metadata: Metadata = { title: "Event details" };
 
 export default async function EventSettingsPage({ params }: Params) {
   const event = await getEventOr404((await params).eventId);
-  const { editable } = await getEventAccess(event.id);
+  const [{ editable }, { vendors }] = await Promise.all([getEventAccess(event.id), getSavedVendors(event.id)]);
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-6">
@@ -34,6 +36,7 @@ export default async function EventSettingsPage({ params }: Params) {
           />
         </fieldset>
       </Card>
+      <ConfirmedVendorsCard eventId={event.id} vendors={vendors} />
     </div>
   );
 }

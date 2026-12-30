@@ -2,6 +2,7 @@ import Link from "next/link";
 import { compareHref, hasComparisonNotes, type ComparisonGroup } from "@kims-planner/core";
 import { UpgradePrompt } from "@/components/premium/upgrade-prompt";
 import { VendorTabs } from "@/components/vendors/vendor-tabs";
+import type { SavedVendor } from "@/lib/saved-vendors";
 import { cn } from "@/lib/utils";
 import { ComparisonTable } from "./comparison-table";
 
@@ -12,14 +13,14 @@ export function ComparePageView({
   groups,
   group,
   premium,
-  savedCount,
+  savedVendors,
 }: {
   eventId: string;
   groups: ComparisonGroup[];
   /** The category being shown. */
   group: ComparisonGroup | null;
   premium: boolean;
-  savedCount: number;
+  savedVendors: SavedVendor[];
 }) {
   // Without Premium, notes written before stay readable.
   const hasNotes = groups.some((g) => g.vendors.some((v) => hasComparisonNotes(v.notes)));
@@ -29,7 +30,7 @@ export function ComparePageView({
         <h1 className="font-serif text-3xl text-plum md:text-4xl">Compare vendors</h1>
         <p className="text-sm text-plum">Write down what each vendor told you, and see them side by side.</p>
       </div>
-      <VendorTabs current="compare" eventId={eventId} savedCount={savedCount} />
+      <VendorTabs current="compare" eventId={eventId} savedCount={savedVendors.length} />
 
       {!premium && (
         <UpgradePrompt
@@ -66,7 +67,7 @@ export function ComparePageView({
               </nav>
             )}
             {group.vendors.length > 0 ? (
-              <ComparisonTable eventId={eventId} group={group} editable={premium} />
+              <ComparisonTable eventId={eventId} group={group} savedVendors={savedVendors} editable={premium} />
             ) : (
               <div className="rounded-lg border border-rosy/40 bg-white p-6 shadow-sm">
                 <p className="text-plum">No {group.label.toLowerCase()} have replied yet.</p>

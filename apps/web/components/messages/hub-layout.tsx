@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { hubHref, type HubFilters as Filters, type VendorCategory } from "@kims-planner/core";
 import type { ConversationSummary, ConversationThread } from "@/lib/messages";
+import type { SavedVendor } from "@/lib/saved-vendors";
 import { cn } from "@/lib/utils";
 import { ConversationList } from "./conversation-list";
 import { HubFilters } from "./hub-filters";
@@ -18,6 +19,7 @@ export function HubLayout({
   categories,
   clearHref,
   thread,
+  savedVendor,
   access,
 }: {
   eventId: string;
@@ -30,6 +32,8 @@ export function HubLayout({
   /** Link that removes the filters, or null when none are on. */
   clearHref: string | null;
   thread: ConversationThread | null;
+  /** The conversation's vendor in My vendors, if it's still there. */
+  savedVendor: SavedVendor | null;
   access: ReplyAccess;
 }) {
   return (
@@ -60,7 +64,7 @@ export function HubLayout({
           <Link href={hubHref(eventId, filters)} className="inline-flex min-h-11 items-center self-start text-sm font-medium text-plum underline underline-offset-4 lg:hidden">
             <span aria-hidden="true">←&nbsp;</span>Back to all messages
           </Link>
-          <ThreadView key={thread.id} thread={thread} eventId={eventId} access={access} />
+          <ThreadView key={thread.id} thread={thread} savedVendor={savedVendor} eventId={eventId} access={access} />
         </div>
       ) : (
         <div className="hidden rounded-lg border border-rosy/40 bg-white p-10 text-center shadow-sm lg:block">
