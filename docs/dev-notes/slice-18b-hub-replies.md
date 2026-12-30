@@ -14,7 +14,7 @@
   - Signed-in users can start and retry a reply; signed-out visitors can't. Only the server can record the result.
   - Users still can't add or change messages directly.
 
-**The founder's test on the live site:** a reply sent from Messages arrived in Gmail **in the same thread** as the inquiry. At the time of writing, no vendor answer to that reply and no photo had gone through on the live site; the automated tests cover both.
+**The founder's test on the live site:** a reply sent from Messages arrived in Gmail **in the same thread** as the inquiry. Later the same day, a vendor's answer to a reply sent from the app was saved in the same conversation. No photo had gone through on the live site yet; the automated tests cover it.
 
 ---
 
