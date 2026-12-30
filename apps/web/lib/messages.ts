@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { z } from "zod";
-import { replyRecipient, type VendorCategory, type VendorStatus } from "@kims-planner/core";
+import { EMPTY_COMPARISON_NOTES, replyRecipient, type ComparisonNotes, type VendorCategory, type VendorStatus } from "@kims-planner/core";
 import { createClient } from "@/lib/supabase/server";
 import { MESSAGE_BUCKET } from "@/lib/vendor-replies";
 
@@ -26,6 +26,8 @@ export type Message = {
 /** One line of the conversation list. */
 export type ConversationSummary = {
   id: string;
+  /** null once the vendor is removed from My vendors. */
+  savedVendorId: string | null;
   vendorName: string;
   category: VendorCategory;
   /** null once the vendor is removed from My vendors. */
@@ -36,6 +38,9 @@ export type ConversationSummary = {
   lastAt: string;
   lastDelivery: Delivery;
   unreadCount: number;
+  /** Sent and received, not counting replies that failed. */
+  messageCount: number;
+  lastReplyAt: string | null;
 };
 
 /** An open conversation: the vendor's details and every message, oldest first. */
@@ -52,6 +57,8 @@ export type ConversationThread = {
   website: string | null;
   /** The address a reply goes to. */
   replyTo: string | null;
+  /** What the user wrote to compare this vendor; null once it's removed from My vendors. */
+  comparison: { savedVendorId: string; notes: ComparisonNotes } | null;
   messages: Message[];
   /** When the newest message here was saved: reading marks everything up to it. */
   readUpTo: string;
@@ -64,6 +71,7 @@ const STUCK_AFTER_MS = 10 * 60 * 1000;
 
 type SummaryRow = {
   id: string;
+  saved_vendor_id: string | null;
   vendor_name: string;
   category: VendorCategory;
   status: VendorStatus | null;
@@ -73,6 +81,8 @@ type SummaryRow = {
   last_at: string;
   last_send_status: Delivery;
   unread_count: number;
+  message_count: number;
+  last_reply_at: string | null;
 };
 
 /** The event's vendor conversations across all its inquiries, newest activity first. */
@@ -80,7 +90,7 @@ export const getConversationSummaries = cache(async (eventId: string): Promise<C
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("conversation_summaries")
-    .select("id, vendor_name, category, status, last_direction, last_subject, last_preview, last_at, last_send_status, unread_count")
+    .select("id, saved_vendor_id, vendor_name, category, status, last_direction, last_subject, last_preview, last_at, last_send_status, unread_count, message_count, last_reply_at")
     .eq("event_id", eventId)
     .order("last_at", { ascending: false })
     .order("id")
@@ -88,6 +98,7 @@ export const getConversationSummaries = cache(async (eventId: string): Promise<C
   if (error) throw new Error(`Could not load conversations: ${error.message}`);
   return (data ?? []).map((row) => ({
     id: row.id,
+    savedVendorId: row.saved_vendor_id,
     vendorName: row.vendor_name,
     category: row.category,
     status: row.status,
@@ -97,6 +108,8 @@ export const getConversationSummaries = cache(async (eventId: string): Promise<C
     lastAt: row.last_at,
     lastDelivery: row.last_send_status,
     unreadCount: row.unread_count,
+    messageCount: row.message_count,
+    lastReplyAt: row.last_reply_at,
   }));
 });
 
@@ -106,7 +119,9 @@ type ThreadRow = {
   vendor_name: string | null;
   vendor_email: string | null;
   saved_vendor: {
+    id: string;
     status: VendorStatus;
+    comparison_notes: ComparisonNotes | null;
     // null when the vendor has since been hidden or deleted (RLS / foreign key).
     vendor: { id: string; business_name: string; contact_email: string | null; phone: string | null; website: string | null } | null;
   } | null;
@@ -133,7 +148,7 @@ export const getConversationThread = cache(async (eventId: string, id: string): 
   const { data: row, error } = await supabase
     .from("inquiry_vendors")
     .select(
-      "id, inquiry_id, vendor_name, vendor_email, saved_vendor:saved_vendors(status, vendor:vendors(id, business_name, contact_email, phone, website)), inquiry:inquiries!inner(event_id, category), messages!inner(id, direction, from_name, from_email, send_status, claimed_at, subject, body_text, sent_or_received_at, created_at, message_attachments(id, filename, size_bytes, storage_path))",
+      "id, inquiry_id, vendor_name, vendor_email, saved_vendor:saved_vendors(id, status, comparison_notes(price, availability, services, notes), vendor:vendors(id, business_name, contact_email, phone, website)), inquiry:inquiries!inner(event_id, category), messages!inner(id, direction, from_name, from_email, send_status, claimed_at, subject, body_text, sent_or_received_at, created_at, message_attachments(id, filename, size_bytes, storage_path))",
     )
     .eq("id", id)
     .eq("inquiry.event_id", eventId)
@@ -168,6 +183,7 @@ export const getConversationThread = cache(async (eventId: string, id: string): 
     phone: vendor?.phone ?? null,
     website: vendor?.website ?? null,
     replyTo: replyRecipient(lastInbound?.from_email ?? null, row.vendor_email),
+    comparison: row.saved_vendor && { savedVendorId: row.saved_vendor.id, notes: row.saved_vendor.comparison_notes ?? EMPTY_COMPARISON_NOTES },
     messages: messages.map((m) => ({
       id: m.id,
       direction: m.direction,

@@ -167,6 +167,26 @@ describe.skipIf(!hasLocalSupabase)("vendor replies (Slice 17)", () => {
     expect((await a.client.from("saved_vendors").select("status").eq("id", savedId).single()).data?.status).toBe("replied");
   });
 
+  it("comparison notes save field by field, only for the owner (Slice 19)", async () => {
+    const save = (user: TestUser, changes: Record<string, string>) => user.client.rpc("save_comparison_notes", { target_saved_vendor_id: savedId, ...changes });
+    expect((await save(b, { new_price: "$1" })).error?.code).toBe("42501");
+    // Two tabs saving different fields at once keep both.
+    const both = await Promise.all([save(a, { new_price: "$450" }), save(a, { new_notes: "Lovely" })]);
+    expect(both.map((r) => r.error)).toEqual([null, null]);
+
+    // The same queries the pages use.
+    const { data: own, error } = await a.client.from("comparison_notes").select("price, availability, notes, saved_vendor:saved_vendors!inner(event_id)").eq("saved_vendor.event_id", eventId);
+    expect(error).toBeNull();
+    expect(own).toEqual([{ price: "$450", availability: "", notes: "Lovely", saved_vendor: { event_id: eventId } }]);
+    const { data: thread } = await a.client.from("inquiry_vendors").select("saved_vendor:saved_vendors(id, comparison_notes(price))").eq("id", claimed.inquiry_vendor_id).single();
+    expect(thread).toEqual({ saved_vendor: { id: savedId, comparison_notes: { price: "$450" } } });
+    expect((await b.client.from("comparison_notes").select("price")).data).toEqual([]);
+    const { data: summary } = await a.client.from("conversation_summaries").select("saved_vendor_id, message_count, last_reply_at").eq("id", claimed.inquiry_vendor_id).single();
+    expect(summary!.saved_vendor_id).toBe(savedId);
+    expect(summary!.message_count).toBeGreaterThan(1);
+    expect(summary!.last_reply_at).not.toBeNull();
+  });
+
   it("owners delete a conversation, then its inquiry (Slice 18c)", async () => {
     const id = claimed.inquiry_vendor_id;
     const count = async () => (await adminClient().from("messages").select("id", { count: "exact", head: true }).eq("inquiry_vendor_id", id)).count;

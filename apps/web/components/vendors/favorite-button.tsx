@@ -136,7 +136,7 @@ export function FavoriteButton({
       <ConfirmDeleteDialog
         open={confirming}
         title={`Remove ${vendorName} from My vendors?`}
-        description={`Its status (${status ? vendorStatusLabel(status) : ""}) will be lost. You can save it again from the directory.`}
+        description={`Its status (${status ? vendorStatusLabel(status) : ""}) and any comparison notes will be lost. You can save it again from the directory.`}
         confirmLabel="Remove"
         pendingLabel="Removing…"
         onConfirm={remove}

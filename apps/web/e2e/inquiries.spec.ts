@@ -499,6 +499,34 @@ test("Premium: send the approved inquiry to each vendor, retry a failure (OUT-6)
     await expect(conversations).not.toContainText("unread", { timeout: 1000 });
   }).toPass({ timeout: 20_000 });
 
+  // ---- Slice 19: notes typed in the conversation show when comparing, and back. ----
+  await page.goto(`${eventUrl}/hub/${vendorRow!.id}`);
+  await page.getByText("Comparison notes").click();
+  const price = page.getByLabel("Price for Sweet Layers Bakery");
+  const availability = page.getByLabel("Availability for Sweet Layers Bakery");
+  // Nothing is taken from the vendor's emails.
+  await expect(availability).toHaveValue("");
+  await price.fill("$450 with delivery");
+  await price.blur();
+  await expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toHaveCount(1, { timeout: 15_000 });
+  await expectNoA11yViolations(page);
+  await page.getByRole("link", { name: "Compare bakers" }).click();
+  await expect(page).toHaveURL(/\/compare\?category=bakers$/);
+  const compared = page.getByRole("list", { name: "Bakers to compare" });
+  await expect(compared.locator(":scope > li")).toHaveCount(1);
+  await expect(compared).toContainText(/4 messages\s*· Last reply/);
+  await expect(page.getByTestId("waiting")).toContainText("1 vendor you contacted hasn't replied yet.");
+  await expect(price).toHaveValue("$450 with delivery");
+  await availability.fill("Free on June 15");
+  await availability.blur();
+  await expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toHaveCount(1, { timeout: 15_000 });
+  await expectNoA11yViolations(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await page.getByRole("link", { name: "Open conversation with Sweet Layers Bakery" }).click();
+  await page.getByText("Comparison notes").click();
+  await expect(availability).toHaveValue("Free on June 15");
+  await page.goto(`${eventUrl}/hub`);
+
   // ---- Slice 18c: delete the other conversation. The inquiry stays. ----
   await conversations.getByRole("link", { name: /Sugar & Lace Cakes/ }).click();
   await page.getByRole("button", { name: "Delete conversation" }).click();
@@ -517,6 +545,11 @@ test("Premium: send the approved inquiry to each vendor, retry a failure (OUT-6)
   await expect(threadMessages).toHaveCount(4);
   await expect(box).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Delete conversation" })).toHaveCount(0);
+  await expectNoA11yViolations(page);
+  await page.goto(`${eventUrl}/compare`);
+  await expect(page.getByTestId("upgrade-prompt")).toBeVisible();
+  await expect(compared).toContainText("$450 with delivery");
+  await expect(price).toHaveCount(0);
   await expectNoA11yViolations(page);
   const { data: kept } = await service().from("messages").select("id").eq("inquiry_vendor_id", vendorRow!.id);
   expect(kept).toHaveLength(4);
@@ -547,6 +580,8 @@ test("free plan: contacting vendors shows what Premium adds", async ({ page }, t
   await page.goto(`${eventUrl}/inquiries`);
   await expect(page.getByTestId("upgrade-prompt")).toBeVisible();
   await expect(page.getByRole("link", { name: "New inquiry" })).toHaveCount(0);
+  await page.goto(`${eventUrl}/compare`);
+  await expect(page.getByTestId("upgrade-prompt")).toContainText("Compare vendors side by side");
 
   // A vendor's email link opens the user's own email app with a message ready to send.
   await page.goto("/app/vendors?category=bakers");

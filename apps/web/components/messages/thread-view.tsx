@@ -1,3 +1,4 @@
+import { ComparisonPanel } from "@/components/compare/comparison-panel";
 import { UpgradePrompt } from "@/components/premium/upgrade-prompt";
 import type { ConversationThread } from "@/lib/messages";
 import { cn } from "@/lib/utils";
@@ -23,6 +24,16 @@ export function ThreadView({ thread, eventId, access }: { thread: ConversationTh
     <section aria-labelledby="thread-heading" className="rounded-lg border border-rosy/40 bg-white shadow-sm">
       <MarkRead conversationId={thread.id} upTo={thread.readUpTo} />
       <VendorHeader thread={thread} eventId={eventId} />
+      {thread.comparison && (
+        <ComparisonPanel
+          eventId={eventId}
+          savedVendorId={thread.comparison.savedVendorId}
+          vendorName={thread.vendorName}
+          category={thread.category}
+          notes={thread.comparison.notes}
+          editable={access.premium}
+        />
+      )}
       <ol className="flex flex-col gap-3 p-4 sm:p-6" aria-label={`Messages with ${thread.vendorName}`}>
         {thread.messages.map((m) => (
           <li

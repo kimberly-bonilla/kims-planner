@@ -2,12 +2,21 @@
 
 import { useEffect, useState } from "react";
 
-const format = (iso: string, timeZone?: string) =>
-  new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone }).format(new Date(iso));
+const DATE: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
+const DATE_TIME: Intl.DateTimeFormatOptions = { ...DATE, hour: "numeric", minute: "2-digit" };
 
-/** "Jun 3, 2:15 PM" in the reader's own time zone (UTC until the page is interactive). */
-export function LocalTime({ iso }: { iso: string }) {
-  const [text, setText] = useState(() => format(iso, "UTC"));
-  useEffect(() => setText(format(iso)), [iso]);
+const format = (iso: string, options: Intl.DateTimeFormatOptions, timeZone?: string) =>
+  new Intl.DateTimeFormat("en-US", { ...options, timeZone }).format(new Date(iso));
+
+/** In the reader's own time zone (UTC until the page is interactive). */
+function Local({ iso, options }: { iso: string; options: Intl.DateTimeFormatOptions }) {
+  const [text, setText] = useState(() => format(iso, options, "UTC"));
+  useEffect(() => setText(format(iso, options)), [iso, options]);
   return <time dateTime={iso}>{text}</time>;
 }
+
+/** "Jun 3, 2:15 PM" */
+export const LocalTime = ({ iso }: { iso: string }) => <Local iso={iso} options={DATE_TIME} />;
+
+/** "Jun 3" */
+export const LocalDate = ({ iso }: { iso: string }) => <Local iso={iso} options={DATE} />;
